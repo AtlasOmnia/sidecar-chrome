@@ -836,8 +836,14 @@ A site grant may carry options, set only in the genuine side panel by a trusted 
 What `localModelOnly` does not cover (honest limits):
 
 - It proves that the configured routes are the endpoints the person listed. It does not prove where a tunnel on that
-  port leads, it does not read environment-variable overrides, and a person who reconfigures Hermes can change it;
-  it removes accidental leakage to a cloud model, not a malicious operator.
+  port leads, and a person who reconfigures Hermes can change it; it removes accidental leakage to a cloud model, not a
+  malicious operator.
+- **What the check does not read (0.4.6).** Per-job cron model pins (`hermes cron edit --model/--provider`, a job's own
+  `base_url`), a session's `/model` or `/moa` switch (including Hermes's built-in MoA preset and built-in model aliases),
+  launch flags (`--provider`, `--model`, `--base-url`, `--api-key`, `--ignore-user-config`), environment variables
+  (`HERMES_INFERENCE_PROVIDER`, `CUSTOM_BASE_URL`, `OPENROUTER_BASE_URL`, `HERMES_MODEL`, `key_env` values) and
+  auxiliary tasks third-party Hermes plugins register. `/sidecar-chrome doctor` prints the same list. A mail profile
+  should not use them.
 - **Model routes are not the only way content leaves the machine.** A profile with `web`, `terminal`, `file` or
   `vision` toolsets can be talked into sending what it read elsewhere by a prompt injection in a message, and a chat
   with the profile over Telegram, Discord or another messaging platform sends its answers (and so mail summaries) to
@@ -853,36 +859,43 @@ What `localModelOnly` does not cover (honest limits):
 
 ### Model routes the local-model check reads (0.4.6)
 
-The check reads every route below from the profile's `config.yaml` and refuses page content unless each checked
-route's base URL is on the grant's list. 0.4.6 reviewed each route against the Hermes source (`hermes-agent`, the
-auxiliary tasks of `hermes_cli/config_defaults.py` and their callers) and asked one question: can this route receive
-conversation text, tool output (and so page or mail content), or text derived from them? A route is exempt only when
-the source proves it is never called. Everything else stays checked, even when its usual input looks harmless,
-because the input can carry content the agent read (a skill name, a kanban task, a shell command).
+The check reads every route below from the profile's `config.yaml` and refuses page content unless each route's base
+URL is on the grant's list. 0.4.6 reviewed each route against the Hermes source (`hermes-agent` v0.23.5, the auxiliary
+tasks of `hermes_cli/config_defaults.py` and their callers) and asked one question: can this route receive conversation
+text, tool output (and so page or mail content), or text derived from them? Every route can, so every route is checked.
+There are no exemptions. (A first 0.4.6 cut exempted `auxiliary.title_generation` with `enabled: false`; review showed
+`agent/oneshot.py:86` `run_oneshot` defaults to that task and never reads `enabled`, and the `llm.oneshot` gateway RPC
+uses it, so it is checked again whatever `enabled` says, with its `fallback_chain`.)
 
 Hermes's automatic provider selection (`provider: auto`, the default of every auxiliary task) tries the main model first
 and then falls back to other configured providers (OpenRouter, Nous Portal, direct API keys) when the main one fails
 (`agent/auxiliary_client.py`, text and vision auto chains). Sidecar cannot prove where such a call ends, so an `auto`
-route never passes. An explicitly pinned task falls back only to its own `fallback_chain` and the main model, so 0.4.6
-checks each task's `fallback_chain` entries as routes of their own. `provider: main` resolves to the main model's endpoint.
+route never passes. An explicitly pinned task falls back to its own `fallback_chain`, which is checked route by route.
 
 | Route | Receives page/mail content? | Evidence (Hermes source) | Check |
 | --- | --- | --- | --- |
 | `model` | Yes | The agent's own conversation and every tool result. | checked |
+| `model.openai_runtime` (`codex_app_server`) | Yes | `hermes_cli/runtime_provider.py:338` hands whole turns to a codex app-server with its own login; always refused (`unsupported`). | checked |
 | `fallback_providers[i]` | Yes | Takes over the conversation when the main model fails. | checked |
 | `fallback_model` | Yes | Legacy single fallback of the main conversation. | checked |
+| `model_aliases.<name>` | Yes | `hermes_cli/model_switch.py:204`: an alias the main model name or a switch can resolve to; provider defaults to `custom`. | checked |
+| `model.aliases.<name>` | Yes | As above; a `vendor/model` target takes the `vendor` provider, a bare one the main provider. | checked |
 | `delegation` | Yes | Subagents get a task written by the agent from what it read; empty inherits the main route. | checked |
 | `delegation.fallback_providers[i]` | Yes | Fallback of the subagent conversation. | checked |
+| `delegation.backend`, `delegation.backends` | Yes | `agent/delegation_registry.py:133`: another delegation provider routes each task, possibly to another profile; refused (`unsupported`) unless `default`/empty. | checked |
+| `cron.model_provider` | Yes | `cron/scheduler.py:1714`: the provider of every cron job without its own pin. | checked |
 | `smart_model_routing.cheap_model` | Yes | Answers user turns when enabled. | checked |
-| `moa.aggregator` | Yes | Mixture of agents: answers the conversation when enabled. | checked |
-| `moa.reference_models[i]` | Yes | Mixture of agents: each reference sees the conversation. | checked |
+| `moa.presets.<active>.aggregator` | Yes | `moa.active_preset` runs that preset around every turn; a slot without provider and model becomes Hermes's cloud default (`hermes_cli/moa_config.py:212`). | checked |
+| `moa.presets.<active>.reference_models[i]` | Yes | Each reference sees the conversation. | checked |
+| `moa.active_preset` (not in `moa.presets`) | Yes | Hermes's built-in preset or one Sidecar cannot see; refused (`unsupported`). | checked |
+| `moa.aggregator`, `moa.reference_models[i]` | Yes | Legacy flat MoA config with `enabled: true`. | checked |
 | `compression.summary` | Yes | Legacy compression route: summarizes the conversation. | checked |
 | `memory.provider` | Yes | External memory receives conversation turns; its destination is unknown (always refused). | checked |
-| `auxiliary.<task>.fallback_chain[i]` | Yes | Receives the same input as its task when the task's route fails (`_try_configured_fallback_chain`). | checked |
+| `auxiliary.<task>.fallback_chain[i]` | Yes | Receives the same input as its task when the task's route fails (`agent/auxiliary_client.py:4181` `_try_configured_fallback_chain`). | checked |
 | `auxiliary.compression` | Yes | `agent/context_compressor_summary.py`: summarizes the conversation including tool results. | checked |
 | `auxiliary.vision` | Yes | `tools/vision_tools.py`: images, including screenshots of pages. | checked |
-| `auxiliary.title_generation` | Yes | `agent/title_generator.py` `generate_title`: the opening user message. | checked |
-| `auxiliary.title_generation` with `enabled: false` | No (never called) | `generate_title`, the only caller of this task, returns before any model call when `enabled` is false (present since before Hermes 0.23.1). | exempt |
+| `auxiliary.title_generation` | Yes | `agent/title_generator.py`: the opening user message; `agent/oneshot.py:86`: the default task of every `run_oneshot` / `llm.oneshot` call (free instructions and input), which ignores `enabled`. | checked |
+| `auxiliary.side_question` | Yes | `agent/side_question.py:19,144`: `/btw` answers from a transcript of the conversation; not in `DEFAULT_CONFIG`, so an unset task is `auto`. | checked |
 | `auxiliary.background_review` | Yes | `agent/background_review.py`: replays the conversation; `/refine` still runs with `enabled: false`. | checked |
 | `auxiliary.review` | Yes | `agent/review_engine.py`: a full reviewer subagent over the session's work. | checked |
 | `auxiliary.approval` | Yes | `tools/approval_smart.py`: the flagged shell command, which the agent may build from page text. | checked |
@@ -904,18 +917,61 @@ checks each task's `fallback_chain` entries as routes of their own. `provider: m
 | `auxiliary.skills_hub` | Yes (older versions) | Leftover block; checked when present. | checked |
 | `auxiliary.flush_memories` | Yes (older versions) | Leftover block (memory flush of the conversation); checked when present. | checked |
 
-Calls that run on the session's own model (prompt-cache keep-alives, plugin session forks and side questions) use the
-main route and are covered by `model`. Auxiliary tasks a third-party Hermes plugin registers are not enumerated: a
-plugin is code inside Hermes and can send what it sees anywhere, like the toolsets above.
+Prompt-cache keep-alives and plugin session forks run on the session's own model and are covered by `model`.
+
+The route list is complete only when Sidecar read Hermes's default auxiliary tasks (`hermes_cli.config_defaults`; if
+that import fails the list is incomplete) and kept every route: more than 64 routes, or a route name it cannot report (a
+long or unusual task, preset or alias name), also makes it incomplete. An incomplete list refuses every page read
+(`routes_unknown`), and doctor says why.
+
+#### How Sidecar resolves a route (0.4.6)
+
+A `base_url` decides a route's endpoint only where Hermes itself sends the call there; anything else is refused with a
+reason. Traced in `hermes-agent` v0.23.5:
+
+- **Main model, no provider.** A `model.base_url` is used (`hermes_cli/runtime_provider.py:1197`
+  `_local_endpoint_bypass`), except on `openrouter.ai`, `anthropic.com` or `openai.com` hosts, where Hermes resolves the
+  provider automatically (`runtime_provider.py:1108`): refused as `auto`.
+- **`custom`, `ollama`, `vllm`.** The `base_url` is used (`runtime_provider.py:104`
+  `_config_base_url_trustworthy_for_bare_custom`, `agent/auxiliary_client.py:549` `_LOCAL_SERVER_ALIASES`). `llamacpp`
+  is not: the main model then runs Hermes's managed llama.cpp server (`hermes_cli/runtime_provider_custom.py:876`).
+- **A name with a `providers:` entry** (or `custom:<name>`). The entry's URL is the endpoint; for the main model Hermes
+  ignores `model.base_url` there (`runtime_provider_custom.py:889`) while an auxiliary task's own `base_url` wins, so a
+  `base_url` that differs from the entry is refused (`conflicting_url`). `custom:<name>` without an entry is
+  `unknown_provider`.
+- **Any other named, OAuth or virtual provider** (`anthropic`, `openai`, `openai-codex`, `xai-oauth`, `nous`, `moa`,
+  `openrouter`, ...). Hermes picks the provider's own endpoint or ignores the `base_url` (`runtime_provider.py:395`
+  replaces a non-Anthropic `base_url` with `api.anthropic.com`; `moa` resolves before any entry,
+  `runtime_provider.py:1172`): `unknown_provider`, unless a `providers:` entry under that name gives the URL.
+- **Auxiliary task with a `base_url` and no provider.** Hermes uses it only with an `api_key`; without one it uses
+  `auto` (`agent/auxiliary_client.py:6033-6042`). Sidecar accepts a literal `api_key` only (a `key_env` or `${VAR}` key is
+  not visible): otherwise `auto`.
+- **`provider: main` on an auxiliary task.** Hermes swaps in the main model's provider name and keeps the task's own
+  `base_url` (`agent/auxiliary_client.py:572` `_normalize_aux_provider`). When `model.provider` is unset, `auto` or
+  `custom`, that becomes bare `custom` and can fall through to cloud API keys: refused (`main_not_pinned`). The safe pin
+  is the main model's own setting: `provider: custom:<name>` with a `providers:` entry (or `provider: custom` with the
+  same `base_url`).
+- **Delegation with a `base_url`.** Used directly when the provider is empty or `custom`
+  (`tools/delegate_tool_config.py:502`); `auto` stays refused.
 
 When the check refuses, `model_not_allowed` keeps its code and its first `routeKey`, and adds `routes`: every failing
-route (up to 32) by key with its endpoint's host only (never a path, query or key) and why it failed (`not_listed`, or why
-it has no endpoint: `auto`, `bare_model`, `no_provider`, `unknown_provider`, `no_url`, `invalid_url`, `external_memory`).
-`chrome_mail_ready` reports the same list as `modelRoutes`, and `/sidecar-chrome doctor` lists every checked route by name
-with its host or reason, and the exempt ones. The side panel shows the refused routes under the grant's lane and mail
-options; a route with an endpoint gets **Allow this endpoint for <site>**, which adds exactly that endpoint to that grant
-after the same trusted press and click as **Save options**, and only an endpoint a refused route of that profile used on
-a page the grant covers. A route without an endpoint can only be fixed in `config.yaml`; nothing is allowed automatically.
+route (up to 32, never dropped) by key, why it failed (`not_listed`, or why it has no endpoint: `auto`, `bare_model`,
+`no_provider`, `unknown_provider`, `no_url`, `invalid_url`, `external_memory`, `conflicting_url`, `main_not_pinned`,
+`unsupported`) and its class: `local` (an endpoint on this computer: `localhost`, `127.0.0.0/8`, `::1`) or `remote`.
+The model never gets a host: internal host names stay out of the conversation. `chrome_mail_ready` reports the same list
+as `modelRoutes`. The hosts go to the person only: `/sidecar-chrome doctor` lists every checked route by name with its
+host or reason, and the side panel lists the refused routes with their full endpoint.
+
+The side panel shows the refused routes of the last refusal of that profile (memory only, kept 10 minutes, with the
+time of the refusal) in their own box under the grant, outside the lane and mail options. Each refused endpoint has its
+own row and button, **Allow <host> (<endpoint>) for <site>**, keyed by endpoint (a button never changes meaning), which
+ignores presses for 500 ms after the list changes. The button needs the same trusted press and click as **Save
+options**; an endpoint outside this computer then needs a second trusted confirmation that names the host and says mail
+content from that site will be sent there (the worker refuses it without that confirmation). The worker adds exactly
+that endpoint, only one a refused route of that profile used on a page the grant covers, and logs the protected entry
+`model endpoint allowed` with the endpoint's host. The record is dropped when a check of that profile passes on a page
+the same grant covers, on unlink, unpairing, grant removal or options change, and when the broker disconnects. A route
+without an endpoint can only be fixed in `config.yaml`; nothing is allowed automatically.
 
 ## Mail rendering and diagnostics (0.4.4)
 
@@ -1010,13 +1066,18 @@ site's origin (both already known to the caller), never page content, file names
 more specific fix for `needs_approval` and `model_not_allowed`, only from the ids allowed for that code; the plugin
 checks it again. The decision log (Browser safety > Decision log) shows the same sentence after `fix:` on
 `needs approval (cron)`, `mail result: <code>` and the new routine entry `refused: <code>` (time, tool, origin,
-profile, caller and the fix only). The table lives in `plugins/atlas-sidecar-chrome/refusal_fixes.py` and
-`extension/src/refusal-fixes.mjs`; a test keeps them identical.
+profile, caller and the fix only). The origin of a `refused:` entry comes only from the refusal itself, set where it is
+thrown from the document or tab already scoped for that caller; a tab id the caller named is never looked up for the
+log, so the entry says `[unavailable]` otherwise. Repeats of one profile, tool and code replace the previous entry and
+carry a count; one profile keeps at most 20 refusal entries and all profiles together 100 (of the 200 routine slots).
+Scripts get the same `error.fix` (the script client attaches it). The table lives in
+`plugins/atlas-sidecar-chrome/refusal_fixes.py` and `extension/src/refusal-fixes.mjs`; a test keeps them identical.
+`allow_model_endpoint` asks the person to check each refused host first; it never tells anyone to just click.
 
 | Code | fixId (default; alternatives) | Where the fix is |
 | --- | --- | --- |
 | `needs_approval` | `add_site_grant`; `allow_unattended_uploads`, `allow_my_tabs`, `run_attended` | Settings > Hermes profiles and cron jobs > profile: Sites that run without asking / Allow unattended uploads / May use my tabs |
-| `model_not_allowed` | `allow_model_endpoint`; `pin_model_route` | Lane and mail options: Allow this endpoint; or the profile's `config.yaml` |
+| `model_not_allowed` | `allow_model_endpoint`; `pin_model_route` | After checking each host: Allow <host> (<endpoint>) under the grant; or the profile's `config.yaml` |
 | `mail_site_not_granted` | `add_mail_site_grant` | Sites that run without asking |
 | `lane_refused` | `use_mail_tools` | chrome_mail_* tools, or the lane in Lane and mail options |
 | `account_mismatch` | `sign_in_expected_account` | Sign in, or Expected account in Lane and mail options |

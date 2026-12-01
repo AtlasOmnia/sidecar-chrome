@@ -151,10 +151,12 @@ LANE_HINTS = {'chrome.click': 'chrome_mail_open', 'chrome.clickByText': 'chrome_
               'chrome.keypress': 'chrome_mail_draft_save', 'chrome.clipboard.pasteText': 'chrome_mail_draft_update',
               'chrome.uploadFile': 'chrome_mail_draft_update', 'chrome.selection.set': 'chrome_mail_open'}
 _ROUTE_KEY_RE = re.compile(r'^[A-Za-z0-9_.:\[\]-]{1,80}$')
-# 0.4.6: a failing route's host (host[:port] only) and why it failed (locality.REASONS plus the extension's own).
-_HOST_RE = re.compile(r'^(?:[a-z0-9-]{1,63}\.){0,126}[a-z0-9-]{1,63}(?::[0-9]{1,5})?$|^\[[0-9a-f:.]{2,45}\](?::[0-9]{1,5})?$')
+# 0.4.6: why a failing route failed (locality.REASONS plus the extension's own). 0.4.6 review: the model gets each route's
+# key, reason and class ('local' = this computer, 'remote' = another host) only; full hosts go to the panel and doctor.
 ROUTE_FAIL_TEXT = dict(LOCALITY_REASON_TEXT, not_listed="endpoint not on this site grant's allowed list",
                        unresolved='no endpoint', routes_unknown="the profile's route list is missing or incomplete")
+ROUTE_CLASSES = ('local', 'remote')
+ROUTE_CLASS_TEXT = {'local': 'an endpoint on this computer', 'remote': 'an endpoint on another host'}
 MAX_FAILING_ROUTES = 32
 _ORIGIN_CODES = frozenset({'needs_approval', 'model_not_allowed', 'lane_refused', 'account_mismatch', 'account_unknown'})
 UNATTENDED_UPLOAD_MESSAGE = ("No one is available to approve this upload: turn on 'Allow unattended uploads' for this Hermes "
@@ -162,22 +164,24 @@ UNATTENDED_UPLOAD_MESSAGE = ("No one is available to approve this upload: turn o
 
 
 def _failing_routes(value):
-    """The extension's failing-route list, validated: [{key, host (or None), reason}], at most 32, nothing else."""
+    """The extension's failing-route list as the model may see it: [{key, reason, class}], at most 32. A route is never
+    dropped: an unknown key becomes 'unnamed_route', an unknown reason 'unresolved', an unknown class None."""
     out = []
     for item in value[:MAX_FAILING_ROUTES] if isinstance(value, list) else []:
-        if not isinstance(item, dict):
-            continue
-        key, host, reason = item.get('key'), item.get('host'), item.get('reason')
-        if (isinstance(key, str) and _ROUTE_KEY_RE.fullmatch(key) and reason in ROUTE_FAIL_TEXT
-                and (host is None or (isinstance(host, str) and len(host) <= 300 and _HOST_RE.fullmatch(host)))):
-            out.append({'key': key, 'host': host, 'reason': reason})
+        item = item if isinstance(item, dict) else {}
+        key, reason, where = item.get('key'), item.get('reason'), item.get('class')
+        out.append({'key': key if isinstance(key, str) and _ROUTE_KEY_RE.fullmatch(key) else 'unnamed_route',
+                    'reason': reason if reason in ROUTE_FAIL_TEXT else 'unresolved',
+                    'class': where if where in ROUTE_CLASSES else None})
     return out
 
 
 def _route_text(route):
-    if route['host']:
-        return '%s (%s: %s)' % (route['key'], route['host'], ROUTE_FAIL_TEXT[route['reason']])
+    if route['class']:
+        return '%s (%s: %s)' % (route['key'], ROUTE_CLASS_TEXT[route['class']], ROUTE_FAIL_TEXT[route['reason']])
     return '%s (no endpoint: %s)' % (route['key'], ROUTE_FAIL_TEXT[route['reason']])
+
+
 # 0.4.1: mail codes that may report a draft left behind, and the extension's draft id shape.
 MAIL_DRAFT_CODES = frozenset({'mail_op_failed', 'mail_item_not_found', 'draft_not_found', 'account_mismatch', 'account_unknown',
                               'adapter_version_unknown'})
@@ -281,12 +285,14 @@ def _extension_failure(error):
     if code == 'model_not_allowed' and isinstance(route, str) and _ROUTE_KEY_RE.fullmatch(route):
         result['error']['routeKey'] = route
         result['error']['message'] = 'Route ' + route + ' is not allowed. ' + result['error']['message']
-    # 0.4.6: every failing route by name with its host (never a path, query or key) or why it has no endpoint.
+    # 0.4.6: every failing route by name with its class (this computer or another host; never a host, path or key) or
+    # why it has no endpoint. /sidecar-chrome doctor and the Sidecar panel show the hosts.
     routes = _failing_routes(error.get('routes')) if code == 'model_not_allowed' else []
     if routes:
         result['error']['routes'] = routes
         result['error']['message'] = ('Page content stays in Chrome: these model routes of this Hermes profile are not allowed '
-                                      'by the site grant: ' + '; '.join(_route_text(r) for r in routes) + '.')
+                                      'by the site grant: ' + '; '.join(_route_text(r) for r in routes) + '. /sidecar-chrome doctor and the '
+                                      'Sidecar panel show each host.')
     # 0.4.6: the extension may name a more specific fix (refusal_fixes.attach keeps only one allowed for the code) and
     # the target origin the fix sentence names.
     fix = refusal_fixes.fix_id(code, error.get('fixId'))

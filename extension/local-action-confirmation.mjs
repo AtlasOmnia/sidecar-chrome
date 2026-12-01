@@ -13,6 +13,15 @@ const SITE_GRANT_DECISION = /^auto-approved \((?:site grant|unattended upload): 
 const MAIL_RESULT_DECISION = /^mail result: [a-z_]{1,40}$/
 // 0.4.6: a refusal of a non-mail tool (its fixed broker code); the entry also carries the fix's id.
 const REFUSAL_DECISION = /^refused: [a-z_]{1,40}$/
+// 0.4.6 review: repeats of one refusal (same profile, tool and code) collapse into one entry with a count, and one
+// profile keeps at most REFUSALS_PER_PROFILE refusal entries, so no caller can push other entries out of the log.
+const REFUSALS_PER_PROFILE = 20
+const REFUSALS_TOTAL = 100   // half of the routine ring (LOG_LIMIT)
+const MAX_COUNT = 1000000
+const isCount = value => Number.isSafeInteger(value) && value > 1 && value <= MAX_COUNT
+// 0.4.6 review: the host[:port] of an endpoint allowed from the panel (audit only; validated on write and restore).
+const ENDPOINT_HOST = /^(?:[a-z0-9_-]{1,63}\.){0,126}[a-z0-9_-]{1,63}(?::\d{1,5})?$|^\[[0-9a-f:.]{2,45}\](?::\d{1,5})?$/
+const isEndpointHost = value => typeof value === 'string' && value.length <= 300 && ENDPOINT_HOST.test(value)
 const MAIL_OPS = /^(?:ready|list|search|open|draftNew|draftReply|draftUpdate|draftSave|draftAttach|draftReadback)$/
 const MSG_ID_HASH = /^[0-9a-f]{16}$/
 // 0.2.0: the decision log records an upload's file name (never its folder) and size.
@@ -24,7 +33,9 @@ const LOG_LIMIT = 200
 // timeouts and cancellations a caller can trigger) can never evict.
 const PROTECTED_DECISIONS = new Set(['approve', 'deny', 'pause', 'resume', 'mode: everything', 'mode: risky', 'mode: yolo', 'mode: risky (migration)',
   'link allowed', 'link denied', 'link removed', 'site grant added', 'site grant removed', 'my tabs: on', 'my tabs: off', 'agent tabs: window', 'agent tabs: group',
-  'unattended only: on', 'unattended only: off', 'scripts: on', 'scripts: off', 'unattended uploads: on', 'unattended uploads: off', 'model endpoint allowed'])
+  'unattended only: on', 'unattended only: off', 'scripts: on', 'scripts: off', 'unattended uploads: on', 'unattended uploads: off', 'model endpoint allowed',
+  // 0.4.6 review: a grant's lane and mail options are a setting the person changed, like the switches above.
+  'site grant options changed'])
 export const isProtectedDecision = decision => PROTECTED_DECISIONS.has(decision)
 const fail = (code, message = code) => Object.assign(new Error(message), { code })
 const NAVIGATION_TOOLS = ['chrome.navigate', 'chrome.tabs.create']
@@ -213,6 +224,8 @@ export function createLocalActionGate(chrome, { timeoutMs = 60000, access = crea
     if (isProfileName(context.profile)) entry.profile = context.profile
     if (CALLERS.includes(context.caller)) entry.caller = context.caller
     if (isFixId(context.fixId)) entry.fixId = context.fixId
+    if (isEndpointHost(target?.endpointHost)) entry.endpointHost = target.endpointHost
+    if (isCount(target?.count)) entry.count = target.count
     pushLog(entry)
     try { await persist() } catch { storageFailed = true; paused = true; publish(); throw fail('LOCAL_AUDIT_UNAVAILABLE', 'Local decision log unavailable; browser control paused') }
     publish()
@@ -234,14 +247,16 @@ export function createLocalActionGate(chrome, { timeoutMs = 60000, access = crea
     log = Array.isArray(saved?.log) ? saved.log.filter(e => e && (decisions.has(e.decision) || SITE_GRANT_DECISION.test(e.decision) || MAIL_RESULT_DECISION.test(e.decision) || REFUSAL_DECISION.test(e.decision)) && typeof e.tool === 'string' && (classifyAction(e.tool) !== 'DENY' || e.tool === 'local.control')).slice(-2 * LOG_LIMIT).map(e => e.private === true ? ({
       time: typeof e.time === 'string' ? e.time : '', tool: e.tool, site: e.site || '[unavailable]', decision: e.decision, private: true,
       ...(typeof e.op === 'string' && MAIL_OPS.test(e.op) ? { op: e.op } : {}), ...(typeof e.msgIdHash === 'string' && MSG_ID_HASH.test(e.msgIdHash) ? { msgIdHash: e.msgIdHash } : {}),
-      ...(isProfileName(e.profile) ? { profile: e.profile } : {}), ...(CALLERS.includes(e.caller) ? { caller: e.caller } : {}), ...(isFixId(e.fixId) ? { fixId: e.fixId } : {})
+      ...(isProfileName(e.profile) ? { profile: e.profile } : {}), ...(CALLERS.includes(e.caller) ? { caller: e.caller } : {}), ...(isFixId(e.fixId) ? { fixId: e.fixId } : {}),
+      ...(isCount(e.count) ? { count: e.count } : {})
     }) : ({
       time: typeof e.time === 'string' ? e.time : '', tool: e.tool, tabId: Number.isFinite(e.tabId) ? e.tabId : null,
       site: e.site || '[unavailable]', targets: Array.isArray(e.targets) ? e.targets : [], decision: e.decision,
       ...(typeof e.op === 'string' && MAIL_OPS.test(e.op) ? { op: e.op } : {}), ...(typeof e.msgIdHash === 'string' && MSG_ID_HASH.test(e.msgIdHash) ? { msgIdHash: e.msgIdHash } : {}),
       ...(typeof e.source === 'string' && e.source.length <= 300 ? { source: e.source } : {}),
       ...(isProfileName(e.profile) ? { profile: e.profile } : {}), ...(CALLERS.includes(e.caller) ? { caller: e.caller } : {}),
-      ...(logFile(e.file) ? { file: logFile(e.file) } : {}), ...(isFixId(e.fixId) ? { fixId: e.fixId } : {})
+      ...(logFile(e.file) ? { file: logFile(e.file) } : {}), ...(isFixId(e.fixId) ? { fixId: e.fixId } : {}),
+      ...(isEndpointHost(e.endpointHost) ? { endpointHost: e.endpointHost } : {}), ...(isCount(e.count) ? { count: e.count } : {})
     })) : []
     capLog()
     if (migrated) await record('local.control', {}, 'mode: risky (migration)')
@@ -484,7 +499,7 @@ export function createLocalActionGate(chrome, { timeoutMs = 60000, access = crea
     'grant-add': result => ['site grant added', { site: result.origin }],
     'grant-remove': result => ['site grant removed', { site: result.origin }],
     'grant-options': result => ['site grant options changed', { site: result.origin }],
-    'grant-allow-endpoint': result => ['model endpoint allowed', { site: result.origin }],
+    'grant-allow-endpoint': result => ['model endpoint allowed', { site: result.origin, endpointHost: result.host }],
     'my-tabs': result => [result.value ? 'my tabs: on' : 'my tabs: off', {}],
     'unattended-only': result => [result.value ? 'unattended only: on' : 'unattended only: off', {}],
     'scripts': result => [result.value ? 'scripts: on' : 'scripts: off', {}],
@@ -598,12 +613,23 @@ export function createLocalActionGate(chrome, { timeoutMs = 60000, access = crea
     await record(tool, { site: target.site }, `mail result: ${target.result}`, { ...context, op: target.op, msgIdHash: target.msgIdHash, ...(fixId ? { fixId } : {}) })
   }
   // 0.4.6: one entry per refusal of a non-mail tool: time, tool, origin, profile, caller, the fixed code and its fix (no
-  // tab ids, targets, files or content), so the decision log says which setting would have allowed it.
+  // tab ids, targets, files or content), so the decision log says which setting would have allowed it. 0.4.6 review:
+  // a repeat replaces the previous entry of the same profile, tool and code (with a count), and a profile keeps at most
+  // REFUSALS_PER_PROFILE refusal entries (older ones are dropped and counted in logDropped).
   async function recordRefusal(tool, target = {}, context = {}) {
     const code = String(target.code || '')
     const fixId = fixIdFor(code, target.fixId)
     if (!/^[a-z_]{1,40}$/.test(code) || !fixId || typeof tool !== 'string') return
-    await record(tool, { site: target.site }, `refused: ${code}`, { profile: context.profile, caller: context.caller, privateLog: true, fixId })
+    const decision = `refused: ${code}`
+    const profile = isProfileName(context.profile) ? context.profile : undefined
+    const same = e => REFUSAL_DECISION.test(e.decision) && e.profile === profile
+    const index = log.findLastIndex(e => same(e) && e.decision === decision && e.tool === tool)
+    let count = 1
+    if (index >= 0) { count = Math.min((isCount(log[index].count) ? log[index].count : 1) + 1, MAX_COUNT); log.splice(index, 1) }
+    while (log.filter(same).length >= REFUSALS_PER_PROFILE) { log.splice(log.findIndex(same), 1); logDropped++ }
+    const refusal = e => REFUSAL_DECISION.test(e.decision)
+    while (log.filter(refusal).length >= REFUSALS_TOTAL) { log.splice(log.findIndex(refusal), 1); logDropped++ }
+    await record(tool, { site: target.site, count }, decision, { profile, caller: context.caller, privateLog: true, fixId })
   }
   return { ready, authorize, decide, setPaused, setMode, assertActive, assertAuthorization, generation, needsApproval, cancel, cancelAll, view, attachPort, access, changeAccess, flow, recordMail, recordRefusal }
 }

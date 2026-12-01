@@ -288,7 +288,7 @@
     const emptyState = document.getElementById('emptyState')
     if (current.pending.length) emptyState?.setAttribute('hidden', '')
     else window.HermesCalmView?.syncEmpty()
-    const lines = current.log.slice().reverse().map(entry => `${entry.time} | ${entry.decision} | ${entry.tool} | tab ${entry.tabId ?? '—'} | ${entry.site}${entry.source ? ` (from ${entry.source})` : ''}${entry.profile ? ` | ${entry.profile}${entry.caller ? ` (${entry.caller})` : ''}` : ''}${entry.targets?.length ? ' | targets ' + JSON.stringify(entry.targets) : ''}${entry.file ? ` | file ${entry.file.name} (${entry.file.size} bytes)` : ''}${typeof entry.fix === 'string' ? ` | fix: ${entry.fix}` : ''}`)
+    const lines = current.log.slice().reverse().map(entry => `${entry.time} | ${entry.decision} | ${entry.tool} | tab ${entry.tabId ?? '—'} | ${entry.site}${entry.source ? ` (from ${entry.source})` : ''}${entry.profile ? ` | ${entry.profile}${entry.caller ? ` (${entry.caller})` : ''}` : ''}${entry.targets?.length ? ' | targets ' + JSON.stringify(entry.targets) : ''}${entry.file ? ` | file ${entry.file.name} (${entry.file.size} bytes)` : ''}${typeof entry.endpointHost === 'string' ? ` | endpoint host ${entry.endpointHost}` : ''}${Number.isSafeInteger(entry.count) && entry.count > 1 ? ` | ${entry.count} times` : ''}${typeof entry.fix === 'string' ? ` | fix: ${entry.fix}` : ''}`)
     // B10 / R2 G8: routine entries keep the newest 200; your approvals, denials and setting changes keep
     // their own newest 200, so routine entries never push them out. Say how many of each were dropped.
     const count = value => (Number.isSafeInteger(value) && value > 0 ? value : 0)

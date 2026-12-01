@@ -38,15 +38,16 @@ test('R37 modelRoutesFailing lists every failing route with host and reason; the
   const { modelRoutesFailing, modelRoutesVerdict } = await load('src/site-grants.mjs')
   const models = { complete: true, routes: [route('model', 'https://api.example.com/backend/v1'), route('auxiliary.compression', null, 'auto'),
     route('auxiliary.vision', ENDPOINT), route('auxiliary.title_generation', null)] }
+  // 0.4.6 review: each entry also carries its class (local = this computer, remote = another host).
   assert.deepEqual(modelRoutesFailing(models, [ENDPOINT]), [
-    { key: 'model', endpoint: 'https://api.example.com/backend/v1', host: 'api.example.com', reason: 'not_listed' },
-    { key: 'auxiliary.compression', endpoint: null, host: null, reason: 'auto' },
-    { key: 'auxiliary.title_generation', endpoint: null, host: null, reason: 'unresolved' }])
+    { key: 'model', endpoint: 'https://api.example.com/backend/v1', host: 'api.example.com', reason: 'not_listed', class: 'remote' },
+    { key: 'auxiliary.compression', endpoint: null, host: null, reason: 'auto', class: null },
+    { key: 'auxiliary.title_generation', endpoint: null, host: null, reason: 'unresolved', class: null }])
   assert.deepEqual(modelRoutesVerdict(models, [ENDPOINT]), { ok: false, routeKey: 'model', reason: 'not_allowed' })
   assert.deepEqual(modelRoutesFailing(LOCAL, [ENDPOINT]), [])
-  assert.deepEqual(modelRoutesFailing({ complete: false, routes: LOCAL.routes }, [ENDPOINT]), [{ key: 'model_routes', endpoint: null, host: null, reason: 'routes_unknown' }])
-  assert.deepEqual(modelRoutesFailing(null, [ENDPOINT]), [{ key: 'model_routes', endpoint: null, host: null, reason: 'routes_unknown' }])
-  assert.deepEqual(modelRoutesFailing({ complete: true, routes: [route('model', 'http://[::1]:8080/v1')] }, []), [{ key: 'model', endpoint: 'http://[::1]:8080/v1', host: '[::1]:8080', reason: 'not_listed' }])
+  assert.deepEqual(modelRoutesFailing({ complete: false, routes: LOCAL.routes }, [ENDPOINT]), [{ key: 'model_routes', endpoint: null, host: null, reason: 'routes_unknown', class: null }])
+  assert.deepEqual(modelRoutesFailing(null, [ENDPOINT]), [{ key: 'model_routes', endpoint: null, host: null, reason: 'routes_unknown', class: null }])
+  assert.deepEqual(modelRoutesFailing({ complete: true, routes: [route('model', 'http://[::1]:8080/v1')] }, []), [{ key: 'model', endpoint: 'http://[::1]:8080/v1', host: '[::1]:8080', reason: 'not_listed', class: 'local' }])
   assert.equal(modelRoutesFailing({ complete: true, routes: Array.from({ length: 40 }, (_, i) => route(`auxiliary.t${i}`, null, 'auto')) }, []).length, 32)
 })
 
@@ -56,25 +57,25 @@ test('R37 security regression: a content-receiving aux route on a disallowed end
   for (const key of ['auxiliary.compression', 'auxiliary.vision']) {
     const error = await w.call('chrome.mail.list', {}, { modelRoutes: local({ [key]: route(key, CLOUD) }) }).catch(e => e)
     assert.equal(error.code, 'LOCAL_ACTION_MODEL_NOT_ALLOWED', key)
-    assert.deepEqual(plain(error.routes), [{ key, host: 'api.example.com', reason: 'not_listed' }])
+    assert.deepEqual(plain(error.routes), [{ key, reason: 'not_listed', class: 'remote' }])
     await assert.rejects(w.call('chrome.dom.snapshot', {}, { modelRoutes: local({ [key]: route(key, CLOUD) }) }), { code: 'LOCAL_ACTION_MODEL_NOT_ALLOWED' })
     await assert.rejects(w.call('chrome.screenshot', {}, { modelRoutes: local({ [key]: route(key, CLOUD) }) }), { code: 'LOCAL_ACTION_MODEL_NOT_ALLOWED' })
   }
 })
 
-test('R37 model_not_allowed names every failing route by key and host only, with the fix to use', async () => {
+test('R37 model_not_allowed names every failing route by key, reason and class only, with the fix to use', async () => {
   const w = await mailWorker()
   const models = local({ model: route('model', 'https://api.example.com/backend/v2'), 'auxiliary.compression': route('auxiliary.compression', null, 'auto') })
   const error = await w.call('chrome.mail.list', {}, { modelRoutes: models }).catch(e => e)
   assert.equal(error.routeKey, 'model', 'the first route, as before')
-  assert.deepEqual(plain(error.routes), [{ key: 'model', host: 'api.example.com', reason: 'not_listed' }, { key: 'auxiliary.compression', host: null, reason: 'auto' }])
+  assert.deepEqual(plain(error.routes), [{ key: 'model', reason: 'not_listed', class: 'remote' }, { key: 'auxiliary.compression', reason: 'auto', class: null }])
   assert.equal(error.fixId, 'pin_model_route', 'a route without an endpoint can only be fixed in config.yaml')
   assert.equal(error.origin, OWA)
   const { brokerError } = await load('src/broker-client.js')
   const mapped = brokerError(error)
   assert.deepEqual([mapped.code, mapped.routeKey, mapped.fixId, mapped.origin], ['model_not_allowed', 'model', 'pin_model_route', OWA])
   assert.deepEqual(plain(mapped.routes), plain(error.routes))
-  assert.ok(!JSON.stringify(mapped).includes('backend/v2'), 'no endpoint paths')
+  assert.ok(!JSON.stringify(mapped).includes('backend/v2') && !JSON.stringify(mapped).includes('api.example.com'), 'no endpoint paths or hosts')
   const only = await w.call('chrome.mail.list', {}, { modelRoutes: local({ model: route('model', CLOUD) }) }).catch(e => e)
   assert.equal(only.fixId, 'allow_model_endpoint')
   const ready = await w.call('chrome.mail.ready', {}, { modelRoutes: models })
@@ -87,9 +88,13 @@ test('R37 allow-endpoint: offered only for a refused route, needs the trusted pa
   const w = await mailWorker()
   const models = local({ model: route('model', CLOUD), 'auxiliary.compression': route('auxiliary.compression', null, 'auto') })
   await w.call('chrome.mail.list', {}, { modelRoutes: models }).catch(() => {})
-  const issues = w.f.gate.view().access.profiles.moderation.modelRouteIssues
-  assert.deepEqual(issues, { [OWA]: [{ key: 'model', endpoint: CLOUD, host: 'api.example.com', reason: 'not_listed' }, { key: 'auxiliary.compression', endpoint: null, host: null, reason: 'auto' }] })
-  const change = { type: 'access', action: 'grant-allow-endpoint', profile: 'moderation', origin: OWA, endpoint: CLOUD }
+  const issues = plain(w.f.gate.view().access.profiles.moderation.modelRouteIssues)
+  const at = issues[OWA][0].at
+  assert.ok(Number.isFinite(at))
+  assert.deepEqual(issues, { [OWA]: [{ key: 'model', endpoint: CLOUD, host: 'api.example.com', reason: 'not_listed', class: 'remote', at },
+    { key: 'auxiliary.compression', endpoint: null, host: null, reason: 'auto', class: null, at }] })
+  // 0.4.6 review: CLOUD is not on this computer, so the trusted panel also confirms its host.
+  const change = { type: 'access', action: 'grant-allow-endpoint', profile: 'moderation', origin: OWA, endpoint: CLOUD, confirmHost: 'api.example.com' }
   // Not from the side panel: refused. A broker frame cannot ask for it at all.
   await assert.rejects(w.f.gate.changeAccess(change, { id: 'fixture', url: `${OWA}/mail/`, tab: { id: 1 } }))
   await assert.rejects(w.f.context.dispatchBrokerCommand({ id: 'a1', tool: 'grant-allow-endpoint', args: { origin: OWA, endpoint: CLOUD }, deadlineMs: Date.now() + 5000, profile: 'moderation', caller: 'chat' }), { code: 'invalid_args' })
@@ -100,11 +105,11 @@ test('R37 allow-endpoint: offered only for a refused route, needs the trusted pa
   await assert.rejects(w.f.gate.access.handle({ ...change, origin: 'https://www.example.com' }), { code: 'LOCAL_GRANT_INVALID' })
   assert.deepEqual(w.f.stored.sidecarAgentAccess.profiles.moderation.grantOptions[OWA].allowedModelEndpoints, [ENDPOINT])
   const result = await w.f.gate.changeAccess(change, panelSender)
-  assert.deepEqual(result, { action: 'grant-allow-endpoint', profile: 'moderation', origin: OWA, endpoint: CLOUD })
+  assert.deepEqual(result, { action: 'grant-allow-endpoint', profile: 'moderation', origin: OWA, endpoint: CLOUD, host: 'api.example.com' })
   assert.deepEqual(w.f.stored.sidecarAgentAccess.profiles.moderation.grantOptions[OWA],
     { lane: 'draft', expectAccount: ACCOUNT, localModelOnly: true, allowedModelEndpoints: [ENDPOINT, CLOUD] }, 'only that endpoint; lane and account unchanged')
   assert.equal(w.f.gate.view().log.at(-1).decision, 'model endpoint allowed')
-  assert.deepEqual(w.f.gate.view().access.profiles.moderation.modelRouteIssues[OWA], [{ key: 'auxiliary.compression', endpoint: null, host: null, reason: 'auto' }])
+  assert.deepEqual(plain(w.f.gate.view().access.profiles.moderation.modelRouteIssues[OWA]), [{ key: 'auxiliary.compression', endpoint: null, host: null, reason: 'auto', class: null, at }])
   // The automatic route still refuses: nothing was auto-allowed.
   await assert.rejects(w.call('chrome.mail.list', {}, { modelRoutes: models }), { code: 'LOCAL_ACTION_MODEL_NOT_ALLOWED' })
   assert.equal((await w.call('chrome.mail.list', {}, { modelRoutes: local({ model: route('model', CLOUD) }) })).items.length, 2)

@@ -10,30 +10,53 @@ the setting that would allow them.
 
 - **Model-route scope.** Every route the check reads was reviewed against the Hermes source (table in
   `docs/safety.md`, "Model routes the local-model check reads"). All of them can receive conversation or tool output
-  and stay checked. The one exemption the source proves: `auxiliary.title_generation` with `enabled: false` (the boolean)
-  is never called, so it is listed as exempt. `provider: auto` still never passes (it can fall back to other
-  providers). New and stricter: each auxiliary task's own `fallback_chain` entries are now checked routes.
+  and stay checked. There are no exemptions (review: a first cut exempted `auxiliary.title_generation` with
+  `enabled: false`, but `run_oneshot` / `llm.oneshot` use that task without reading `enabled`; it is checked again, with
+  its `fallback_chain`). `provider: auto` still never passes (it can fall back to other providers). New and stricter:
+  each auxiliary task's own `fallback_chain`, `auxiliary.side_question` (always), `cron.model_provider`, the preset in
+  `moa.active_preset`, a non-default `delegation.backend` / `delegation.backends` (refused), every `model_aliases` /
+  `model.aliases` target and `model.openai_runtime: codex_app_server` (refused).
+- **`base_url` only where Hermes uses it (review).** A route's `base_url` decides its endpoint only for the main model
+  without a provider (not on openrouter.ai, anthropic.com or openai.com hosts), `custom`, `ollama`, `vllm`, a
+  `providers:` entry (a different `base_url` is `conflicting_url`), an auxiliary route with a literal `api_key`, and
+  delegation. A `base_url` with any other named, OAuth or virtual provider (`anthropic`, `openai-codex`, `xai-oauth`,
+  `nous`, `moa`, ...) is `unknown_provider`; an auxiliary `base_url` without provider or key is `auto`; `provider: main`
+  while `model.provider` is unset, `auto` or `custom` is `main_not_pinned`. Each case cites the Hermes source in
+  `docs/safety.md`, "How Sidecar resolves a route". Stricter than 0.4.5, which let all of these pass.
+- **Fail closed (review).** The route list is incomplete (every page read refused, doctor says why) when Hermes's
+  default auxiliary tasks cannot be read, when there are more than 64 routes, or when a route name cannot be reported.
 - **Failing-route diagnostics.** `model_not_allowed` keeps its code and first `routeKey` and adds `routes`: every failing
-  route (up to 32) by key with its endpoint's host only and the reason (`not_listed`, `auto`, `bare_model`, `no_provider`,
-  `unknown_provider`, `no_url`, `invalid_url`, `external_memory`, `unresolved`, `routes_unknown`). `chrome_mail_ready`
-  returns the same list (`modelRoutes`); `/sidecar-chrome doctor` lists every checked route by name with its host or
-  reason, and the exempt ones.
-- **Allow this endpoint for <site>.** Under a local-model-only grant's lane and mail options the panel lists the refused
-  routes; a route with an endpoint gets a button that adds exactly that endpoint to that grant, after the same trusted
-  press and click as Save options. The worker accepts only an endpoint a refused route of that profile used on a page
-  the grant covers (memory only), revokes issued authorizations like any options change, and logs the protected
-  decision `model endpoint allowed`. Routes without an endpoint can only be fixed in `config.yaml`. Nothing is allowed
-  automatically.
+  route (up to 32, never dropped) by key, reason (`not_listed`, `auto`, `bare_model`, `no_provider`, `unknown_provider`,
+  `no_url`, `invalid_url`, `external_memory`, `conflicting_url`, `main_not_pinned`, `unsupported`, `unresolved`,
+  `routes_unknown`) and class (`local` = this computer, `remote`). The model never gets a host (review); `chrome_mail_ready`
+  returns the same list (`modelRoutes`). `/sidecar-chrome doctor` lists every checked route by name with its host or
+  reason and what the check does not read (per-job cron pins, `/model` and `/moa` switches, launch flags, environment
+  variables).
+- **Allow <host> (<endpoint>) for <site>.** Under a local-model-only grant the panel lists the refused routes of the
+  profile's last refusal (memory only, 10 minutes, with its time) in their own box, outside the lane and mail options,
+  which no longer open themselves. Each refused endpoint has its own row and button naming the exact host and endpoint,
+  keyed by endpoint, ignoring presses for 500 ms after the list changes. It needs the same trusted press and click as
+  Save options, and a host outside this computer needs a second trusted confirmation that names it and says mail
+  content will be sent there (the worker refuses without it). The worker adds only an endpoint a refused route of that
+  profile used on a page the grant covers, revokes issued authorizations like any options change, and logs the
+  protected decision `model endpoint allowed` with the endpoint's host. The record is dropped when a check passes on a
+  page the same grant covers, on unlink, unpairing, grant removal or options change, and on broker disconnect. Routes
+  without an endpoint can only be fixed in `config.yaml`. Nothing is allowed automatically.
 - **Unattended uploads.** The switch is now named **Allow unattended uploads** (default off; same folder-set binding).
   A profile card with upload folders and the switch off says right there that no one can approve its uploads. An
   unattended upload refused only because the switch is off keeps `needs_approval` but says "No one is available to approve
   this upload: turn on 'Allow unattended uploads' for <profile> in Sidecar settings > Hermes profiles and cron jobs";
   doctor says the same next to the folder set. No rule is relaxed.
 - **Every refusal names its fix.** 25 refusal codes gain `error.fix` (`fixId` + one sentence naming the panel location
-  or command; table in `docs/safety.md`). Codes are unchanged. The sentence carries only the calling profile and the
-  site origin. The decision log shows the fix on `needs approval (cron)`, `mail result: <code>` and a new routine entry
-  `refused: <code>` (time, tool, origin, profile, effective caller, fix; no tab ids, targets, files or content).
-  The stale cron remediation label "Sites cron jobs may use" now matches the panel ("Sites that run without asking").
+  or command; table in `docs/safety.md`), for agent tools and scripts alike (review: the script client attaches it too).
+  Codes are unchanged. The sentence carries only the calling profile and the site origin; `allow_model_endpoint` asks
+  the person to check each host first and never says to just click. The decision log shows the fix on
+  `needs approval (cron)`, `mail result: <code>` and a new routine entry `refused: <code>` (time, tool, origin, profile,
+  effective caller, fix; no tab ids, targets, files or content). Review: that origin comes only from the page already
+  scoped for the command (never from a tab id the caller named; otherwise `[unavailable]`), repeats of one profile, tool
+  and code collapse into one entry with a count, and refusal entries are capped per profile (20) and in total (100), so
+  no caller can push other entries out. `site grant options changed` is now a protected decision. The stale cron
+  remediation label "Sites cron jobs may use" now matches the panel ("Sites that run without asking").
 - Still refused: every route that can receive content and is not on the grant's list, `auto` routes, unresolved routes,
   missing or incomplete route lists, uploads without the switch on unattended runs, and everything refused before.
 - Tests: new `test_r37_friction.py` (plugin), `r37-friction.test.js` (extension) and `access-ui.test.mjs` with a minimal
@@ -41,7 +64,12 @@ the setting that would allow them.
   copied in (the 4 that pass exercise that module alone; without it the file does not import), extension 8 of 8, side
   panel 3 of 4 (the passing one guards the existing trusted-press rule). Two existing
   assertions were widened for the new fields (`resolve_routes` result shape; the private-log key list now allows `fixId`
-  and `fix`). Local suites only (macOS); no cross-platform CI and no live Chrome or real-site run for this candidate.
+  and `fix`). Review fixes: new `test_r37_review.py`, `r37-review.test.js` and `access-ui-review.test.mjs` replay both
+  security reviews' probes; on the first 0.4.6 cut they failed 18 of 18 (plugin), 7 of 8 (extension; the passing one
+  checks that lane refusals keep their page origin) and 6 of 6 (side panel). First-cut R37 tests whose behaviour the
+  review changed were updated (no exemption, route `class` instead of `host`, the remote-host confirmation, the
+  `side_question` route in fixtures). Local suites only (macOS); no cross-platform CI and no live Chrome or real-site
+  run for this candidate.
 
 ## Extension 0.4.5, plugin 0.4.5 — direct background Outlook attachments (R36 final)
 

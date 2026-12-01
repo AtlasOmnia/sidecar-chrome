@@ -29,7 +29,9 @@ Drafts are never sent: there is no send tool. On a draft or read lane generic cl
 typing and keys answer `lane_refused`; never look for a way around it.
 `account_mismatch` and `model_not_allowed` mean stop and tell the person.
 Every refusal carries `error.fix` (`fixId` and `text`, 0.4.6): tell the person that sentence, which names the exact
-Sidecar setting or command; never try to work around it. `model_not_allowed` also lists the failing `routes`.
+Sidecar setting or command; never try to work around it. `model_not_allowed` also lists the failing `routes` (key,
+reason, and whether the endpoint is on this computer). Never ask the person to just allow an endpoint: they must first
+check, in `/sidecar-chrome doctor` or the panel, that each listed host is where mail content may go.
 
 ## Cron jobs and scripts (0.3.0)
 

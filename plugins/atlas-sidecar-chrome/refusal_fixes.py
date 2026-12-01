@@ -27,11 +27,14 @@ FIXES = {
     'open_agent_tab': ("Open the page in a new agent tab (chrome_navigate with a url and no tabId); to let unattended runs use "
                        "your own tabs, turn on 'May use my tabs' for {profile} in " + SETTINGS + '.'),
     'run_attended': 'Run this from an attended chat; unattended runs cannot do it.',
-    'allow_model_endpoint': ("In " + OPTIONS + ", click 'Allow this endpoint' for each listed route (or add it to 'Allowed "
-                             "model endpoints'); /sidecar-chrome doctor lists the routes."),
-    'pin_model_route': ("Point each listed route at an allowed endpoint in this profile's config.yaml (for example "
-                        "auxiliary.<task>.provider: main when the main endpoint is allowed); automatic provider selection is "
-                        'never allowed. /sidecar-chrome doctor lists the routes.'),
+    'allow_model_endpoint': ("Ask the person to check, in /sidecar-chrome doctor or the Sidecar panel, that each refused route's "
+                             'host is where mail and page content from {site} may go; only then can they allow that endpoint '
+                             'in ' + OPTIONS + " (a host outside this computer needs a second confirmation). Otherwise point "
+                             "the route at an allowed endpoint in this profile's config.yaml."),
+    'pin_model_route': ("Pin each listed route in this profile's config.yaml to an endpoint the site grant allows: provider: "
+                        'custom with that base_url, or provider: custom:<name> with a providers: entry (the main model\'s own '
+                        'setting). Automatic provider selection, provider: main without a named main provider, and '
+                        'built-in or OAuth providers are never allowed. /sidecar-chrome doctor lists the routes.'),
     'use_mail_tools': ('Use the chrome_mail_* tools here, or set the lane to Full in ' + OPTIONS + '.'),
     'sign_in_expected_account': ("Sign in to the expected account in that Chrome, or change 'Expected account' in " + OPTIONS + '.'),
     'check_account': ("Call chrome_mail_ready first; if the account stays unknown, check 'Expected account' in " + OPTIONS + '.'),

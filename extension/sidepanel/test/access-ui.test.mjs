@@ -22,11 +22,14 @@ function profileEntry(extra = {}) {
     unattendedOnly: true, scriptsAllowed: false, unattendedUploads: false, uploadFolders: { count: 2, digest: DIGEST }, ...extra }
 }
 function panel(entry = profileEntry()) {
-  const ui = runPanelScript(ACCESS_UI)
+  // A fake clock: 0.4.6 review buttons ignore presses within 500 ms of a list change.
+  const clock = { t: 10000, now() { return this.t } }
+  const ui = runPanelScript(ACCESS_UI, { performance: clock })
   ui.deliver({ type: 'local-control-state', access: { links: ['mail-profile'], profiles: { 'mail-profile': entry }, tabPlacement: 'window', linkRequests: [], storageFailed: false } })
+  clock.t += 1000
   const card = ui.document.querySelector('.profile-card')
   const changes = () => ui.sent.filter(message => message.type === 'access')
-  return { ...ui, card, changes }
+  return { ...ui, card, changes, clock }
 }
 
 test('R37 panel: upload folders on an unattended profile show the unattended-uploads switch with why it is needed; it stays off', () => {
@@ -63,26 +66,29 @@ test('R37 panel: the switch changes only with a trusted press and click on it', 
   assert.deepEqual(ui.changes(), [{ type: 'access', action: 'unattended-uploads', profile: 'mail-profile', value: true }])
 })
 
-test('R37 panel: a refused model route offers "Allow this endpoint" for exactly that endpoint, only on a trusted press and click', () => {
-  const issues = { [OWA]: [{ key: 'model', endpoint: CLOUD, host: 'api.example.com', reason: 'not_listed' }, { key: 'auxiliary.compression', endpoint: null, host: null, reason: 'auto' }] }
+test('R37 panel: a refused model route offers "Allow" for exactly that endpoint, only on a trusted press and click', () => {
+  const issues = { [OWA]: [{ key: 'model', endpoint: CLOUD, host: 'api.example.com', class: 'remote', reason: 'not_listed', at: 1 }, { key: 'auxiliary.compression', endpoint: null, host: null, class: null, reason: 'auto', at: 1 }] }
   const ui = panel(profileEntry({ modelRouteIssues: issues }))
   const box = ui.card.querySelector('.model-route-issues')
   assert.ok(box, 'shown under the grant')
   assert.match(box.textContent, /model: api\.example\.com/)
   assert.match(box.textContent, /auxiliary\.compression: no endpoint \(automatic provider selection/)
   assert.match(box.textContent, /config\.yaml/)
-  const buttons = box.querySelectorAll('button')
+  const buttons = box.querySelectorAll('.model-endpoint-allow')
   assert.equal(buttons.length, 1, 'no button for a route without an endpoint')
-  assert.equal(buttons[0].textContent, 'Allow this endpoint for outlook.cloud.microsoft')
+  // 0.4.6 review: the button names the exact host and endpoint.
+  assert.equal(buttons[0].textContent, 'Allow api.example.com (https://api.example.com/v1) for outlook.cloud.microsoft')
   assert.match(buttons[0].getAttribute('aria-label'), /https:\/\/api\.example\.com\/v1/)
   buttons[0].dispatch('click', { isTrusted: false })
   buttons[0].dispatch('click', { isTrusted: true })
   assert.equal(ui.changes().length, 0, 'a click without a trusted press first does nothing')
   pressAndClick(buttons[0])
-  assert.deepEqual(ui.changes(), [{ type: 'access', action: 'grant-allow-endpoint', profile: 'mail-profile', origin: OWA, endpoint: CLOUD }])
+  assert.equal(ui.changes().length, 0, 'a host outside this computer asks for a second confirmation first')
+  pressAndClick(box.querySelector('.model-endpoint-confirm'))
+  assert.deepEqual(ui.changes(), [{ type: 'access', action: 'grant-allow-endpoint', profile: 'mail-profile', origin: OWA, endpoint: CLOUD, confirmHost: 'api.example.com' }])
   ui.deliver({ type: 'local-access-result', action: 'grant-allow-endpoint', profile: 'mail-profile', origin: OWA, endpoint: CLOUD })
   assert.match(ui.document.getElementById('accessStatus').textContent, /https:\/\/api\.example\.com\/v1 allowed for https:\/\/outlook\.cloud\.microsoft \(mail-profile\)/)
-  assert.equal(panel().card.querySelector('.model-route-issues'), null, 'nothing to show without a refusal')
+  assert.equal(panel().card.querySelector('.model-route-issues').hidden, true, 'nothing to show without a refusal')
 })
 
 test('R37 panel: the decision log shows each refusal with its fix', () => {

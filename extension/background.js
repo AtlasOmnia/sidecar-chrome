@@ -1708,12 +1708,14 @@ const MAIL_TOOL_SET = new Set(MAIL_TOOLS)
 const mailSites = new WeakMap()
 const brokerErrorCode = code => brokerError({ code }).code
 const constraintsActive = options => !!options && (options.lane !== 'full' || options.accounts.length > 0 || options.localModelOnly === true)
-const laneRefused = (tool) => Object.assign(new Error(`${tool} is off on this site for this Hermes profile (its site grant has a ${'draft or read'} lane); use ${LANE_HINTS[tool] || 'the chrome_mail_* tools'} instead.`), { code: 'LOCAL_ACTION_LANE_REFUSED', laneTool: tool })
-const accountError = state => Object.assign(new Error(state === 'mismatch' ? 'The signed-in account is not the one this site grant expects; nothing was read.' : 'Sidecar could not confirm the signed-in account; nothing was read. Call chrome_mail_ready first: it opens the page\'s account menu once to check it.'), { code: state === 'mismatch' ? 'LOCAL_ACTION_ACCOUNT_MISMATCH' : 'LOCAL_ACTION_ACCOUNT_UNKNOWN' })
+// 0.4.6 review: lane and account refusals carry the origin of the page already scoped for this command (the target
+// document, else its tab) for the fix sentence; the refusal log never looks up a tab id itself.
+const laneRefused = (tool, site = null) => Object.assign(new Error(`${tool} is off on this site for this Hermes profile (its site grant has a ${'draft or read'} lane); use ${LANE_HINTS[tool] || 'the chrome_mail_* tools'} instead.`), { code: 'LOCAL_ACTION_LANE_REFUSED', laneTool: tool, ...(site ? { origin: site } : {}) })
+const accountError = (state, site = null) => Object.assign(new Error(state === 'mismatch' ? 'The signed-in account is not the one this site grant expects; nothing was read.' : 'Sidecar could not confirm the signed-in account; nothing was read. Call chrome_mail_ready first: it opens the page\'s account menu once to check it.'), { code: state === 'mismatch' ? 'LOCAL_ACTION_ACCOUNT_MISMATCH' : 'LOCAL_ACTION_ACCOUNT_UNKNOWN', ...(site ? { origin: site } : {}) })
 const modelNotAllowed = (verdict, failing = [], site = null) => Object.assign(new Error('A model route of this Hermes profile is not on the site grant\'s allowed model endpoints; page content stays in Chrome.'), {
   code: 'LOCAL_ACTION_MODEL_NOT_ALLOWED', ...(typeof verdict?.routeKey === 'string' ? { routeKey: verdict.routeKey } : {}),
-  // 0.4.6: every failing route by key with its host only (never the endpoint path) and why; the fix to use.
-  routes: failing.map(({ key, host, reason }) => ({ key, host, reason })),
+  // 0.4.6: every failing route by key, why, and local/remote class (0.4.6 review: never a host); the fix to use.
+  routes: failing.map(({ key, reason, class: where }) => ({ key, reason, class: where })),
   fixId: failing.some(route => route.endpoint === null) ? 'pin_model_route' : 'allow_model_endpoint', ...(site ? { origin: site } : {}) })
 // 0.4.6: the model-route check of a local-model-only grant. Refused routes are remembered (memory only) for the panel's
 // "Allow this endpoint for <site>"; nothing is ever allowed here.
@@ -1721,7 +1723,9 @@ function checkModelRoutes(scope, constraints, url) {
   const verdict = modelRoutesVerdict(scope.models, constraints.allowedModelEndpoints)
   const failing = verdict.ok ? [] : modelRoutesFailing(scope.models, constraints.allowedModelEndpoints)
   const site = safeOrigin(url)
+  // 0.4.6 review: a passing check on a page a grant covers drops the profile's record for that grant.
   if (!verdict.ok) getLocalActionGate().access.noteModelRoutes?.(scope.profile, url, failing)
+  else getLocalActionGate().access.clearModelRoutes?.(scope.profile, url)
   return { ...verdict, failing, site }
 }
 const safeOrigin = url => { try { const parsed = new URL(url); return ['http:', 'https:'].includes(parsed.protocol) ? parsed.origin : null } catch { return null } }
@@ -1753,11 +1757,12 @@ async function enforceGrantConstraints(commandId, parameters, tabId, document, t
   if (!constraints) return
   grantConstraints.set(parameters, constraints)
   const ready = commandId === 'chrome.mail.ready'
+  const site = safeOrigin(document?.url || tab?.url)
   const decision = laneDecision(commandId, constraints.lane)
-  if (decision === 'refuse') throw laneRefused(commandId)
+  if (decision === 'refuse') throw laneRefused(commandId, site)
   if (decision === 'nav-check') {
     const probe = await documentMessage(tabId, document.documentId, { type: 'hermes-local-lane', commandId, parameters }, parameters).catch(() => null)
-    if (probe?.inNavRegion !== true) throw laneRefused(commandId)
+    if (probe?.inNavRegion !== true) throw laneRefused(commandId, site)
     laneNavOnly.add(parameters)
   }
   if (constraints.localModelOnly) {
@@ -1767,7 +1772,7 @@ async function enforceGrantConstraints(commandId, parameters, tabId, document, t
   }
   const account = await assertGrantAccount(tabId, parameters, constraints.accounts)
   constraints.account = account
-  if (account !== 'match' && account !== 'not_configured' && !ready) throw accountError(account)
+  if (account !== 'match' && account !== 'not_configured' && !ready) throw accountError(account, site)
 }
 // The private decision-log fields of a mail command: operation and a hash of the message/draft id, never content.
 async function mailLogFields(commandId, parameters) {
@@ -2016,7 +2021,7 @@ async function authorizeLocalCommand(commandId, parameters, requestId) {
       }
       if (constraints?.accounts.length) {
         const account = await assertGrantAccount(tab.id, parameters, constraints.accounts)
-        if (account !== 'match') throw accountError(account)
+        if (account !== 'match') throw accountError(account, safeOrigin(tab.url))
       }
     }
   }
@@ -2505,7 +2510,7 @@ function readyAnswerFor(result, parameters) {
     out.modelEndpoints = constraints.models?.ok ? 'allowed' : 'not_allowed'
     if (!constraints.models?.ok && constraints.models?.routeKey) out.modelRouteKey = constraints.models.routeKey
     // 0.4.6: every failing route by key, host only and why (the same list a refusal carries).
-    if (!constraints.models?.ok && Array.isArray(constraints.models?.failing)) out.modelRoutes = constraints.models.failing.map(({ key, host, reason }) => ({ key, host, reason }))
+    if (!constraints.models?.ok && Array.isArray(constraints.models?.failing)) out.modelRoutes = constraints.models.failing.map(({ key, reason, class: where }) => ({ key, reason, class: where }))
     if (!constraints.models?.ok && out.ready) { out.ready = false; out.reason = 'model_not_allowed' }
   }
   return out
@@ -2518,18 +2523,17 @@ async function recordMailResult(tool, parameters, code, fixId) {
     ...(await mailLogFields(tool, parameters)) }, { profile: scope.profile, caller: scope.caller, privateLog: grantConstraints.get(parameters)?.localModelOnly === true })
 }
 // 0.4.6: a refusal of a non-mail tool goes to the decision log with its fix (mail tools log their mail result, and
-// needs_approval logs itself). The target's origin is added to lane/account refusals for the fix sentence.
+// needs_approval logs itself). 0.4.6 review: the origin comes only from the refusal itself (set at the throw site from
+// the document or tab already scoped for this caller); a tab id the caller named is never looked up here, so a refused
+// caller cannot make the log record another tab's origin. The gate collapses repeats of one profile, tool and code.
 const loggedRefusals = new WeakSet()
-const ORIGIN_REFUSALS = new Set(['lane_refused', 'account_mismatch', 'account_unknown', 'model_not_allowed'])
 async function noteRefusal(message, error) {
   if (!error || typeof error !== 'object' || loggedRefusals.has(error)) return
   loggedRefusals.add(error)
   const code = brokerError(error).code
   if (!fixIdFor(code, error.fixId) || code === 'paused') return
-  let site = typeof error.origin === 'string' ? error.origin : null
-  if (!site && Number.isFinite(Number(message?.args?.tabId))) site = safeOrigin((await getTabById(Number(message.args.tabId)).catch(() => null))?.url)
-  if (site && ORIGIN_REFUSALS.has(code) && typeof error.origin !== 'string') error.origin = site
   if (code === 'needs_approval' || MAIL_TOOL_SET.has(message?.tool) || MAIL_TAB_TOOL_SET.has(message?.tool) && code !== 'mail_site_not_granted') return
+  const site = typeof error.origin === 'string' ? safeOrigin(error.origin) : null
   const gate = getLocalActionGate()
   // The caller as the scope rules see it (a script or an "Unattended only" profile is cron), never just the frame's claim.
   const claimed = ATTENDED_CALLERS.includes(message?.caller) ? message.caller : 'cron'
@@ -2544,10 +2548,16 @@ function cancelBrokerCommands() {
   for (const waiter of pendingCommandWaiters.values()) waiter.cancel?.(Object.assign(new Error('Broker disconnected'), { code: 'LOCAL_ACTION_CANCELLED' }))
   pendingCommandWaiters.clear()
 }
+// 0.4.6 review: a disconnect also drops the refused-model-route records (the panel's "Allow" offers).
+function onBrokerDisconnect() {
+  cancelBrokerCommands()
+  localActionGate?.access?.cancelLinkRequests?.()
+  localActionGate?.access?.clearModelRoutes?.()
+}
 let brokerClient = null
 function getBrokerClient() {
   if (!brokerClient) brokerClient = createBrokerClient({ chrome, dispatch: dispatchBrokerCommand,
-    onDisconnect: () => { cancelBrokerCommands(); localActionGate?.access?.cancelLinkRequests?.() },
+    onDisconnect: onBrokerDisconnect,
     getLinks: () => getLocalActionGate().access.links(),
     // The broker can only ask; the trusted panel (or 120 s timeout = no) answers.
     onLinkRequest: (request, reply) => { const access = getLocalActionGate().access; access.ready.then(() => access.requestLink(request, reply), () => reply(false)) },

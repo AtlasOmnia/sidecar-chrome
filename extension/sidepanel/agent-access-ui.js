@@ -187,7 +187,7 @@
     input.addEventListener('input', event => { typedValue = event.isTrusted ? input.value : null; input.removeAttribute('aria-invalid'); error.textContent = ''; confirmOrigin = null; confirm.hidden = true })
 
     item.append(head, toggleLabel, unattendedLabel, scripts.label, uploads.label, uploadsNote, grantsTitle, grants, none, form, error, confirm, hint)
-    const card = { item, toggle, unattended, scripts: scripts.input, uploads: uploads.input, folderSet, uploadsNote, grants, none, input, remove, add, error, profile, signature: '',
+    const card = { item, toggle, unattended, scripts: scripts.input, uploads: uploads.input, folderSet, uploadsNote, grants, none, input, remove, add, error, profile, signature: '', issueViews: new Map(),
       askConfirm(origin) { confirmOrigin = origin; confirm.textContent = `Grant ${origin.replace(/^https?:\/\//, '')} anyway`; confirm.setAttribute('aria-describedby', error.id); confirm.hidden = false },
       clearConfirm() { confirmOrigin = null; confirm.hidden = true } }
     cards.set(profile, card)
@@ -196,7 +196,7 @@
 
   // 0.4.0 Mail Lane: a grant's lane and mail options. Saved only by a trusted click on Save (after a trusted press on
   // it); the worker validates everything again and revokes pending approvals of the profile on any change.
-  function grantOptionsEditor(card, origin, saved = {}, issueList = null) {
+  function grantOptionsEditor(card, origin, saved = {}) {
     const box = document.createElement('details')
     box.className = 'grant-options'
     const summary = document.createElement('summary')
@@ -227,70 +227,137 @@
     note.className = 'hint'
     note.textContent = 'Draft and read lanes turn generic clicks, typing and keys off on this site for this profile; it uses the mail tools instead and never sends. Local model only: page content goes only to a profile whose every model route is one of these exact endpoints.'
     box.append(summary, field('Lane', select), field('Expected account', account), field('Local model only', local), field('Allowed model endpoints (one per line)', endpoints), save, note)
-    const issues = modelRouteIssues(card, origin, issueList)
-    if (issues) { box.append(issues); box.open = true }
     return box
   }
 
-  // 0.4.6: the model routes a local-model-only refusal named on this site. A route with an endpoint gets "Allow this
-  // endpoint for <site>" (a trusted press and click, exactly that endpoint; the worker checks it was refused here). A
-  // route without one (automatic provider selection and the like) can only be fixed in the profile's config.yaml.
+  // 0.4.6: the model routes a local-model-only refusal named on this site, in their own box under the grant (outside the
+  // lane and mail options, which a refusal never rebuilds or opens). 0.4.6 review: each refused endpoint has its own row
+  // and button whose text names the exact host and endpoint; buttons are keyed by endpoint, so a button never changes
+  // meaning, and presses that start within 500 ms of a list change are ignored. A trusted press and click allows a
+  // loopback endpoint; any other host first shows a second confirmation naming it (the worker refuses without it). A
+  // route without an endpoint can only be fixed in the profile's config.yaml.
   const ROUTE_REASONS = { auto: 'automatic provider selection, which can fall back to other providers', bare_model: 'a model name without a provider',
-    no_provider: 'no provider', unknown_provider: 'an unknown provider', no_url: 'a provider without a base URL', invalid_url: 'a base URL that is not plain http(s)',
-    external_memory: 'an external memory provider', unresolved: 'not resolvable', routes_unknown: 'the route list is missing or incomplete' }
-  function modelRouteIssues(card, origin, list) {
-    if (!Array.isArray(list) || !list.length) return null
+    no_provider: 'no provider', unknown_provider: 'a built-in, OAuth or virtual provider, or one not under providers:', no_url: 'a provider without a base URL',
+    invalid_url: 'a base URL that is not plain http(s)', external_memory: 'an external memory provider', unresolved: 'not resolvable',
+    routes_unknown: 'the route list is missing or incomplete', conflicting_url: 'a base_url that differs from its providers: entry',
+    main_not_pinned: 'provider: main without a named main provider', unsupported: 'a setting Sidecar cannot resolve' }
+  const LIST_SETTLE_MS = 500
+  const reasonText = reason => (Object.hasOwn(ROUTE_REASONS, reason) ? ROUTE_REASONS[reason] : 'not resolvable')
+  function issueView(card, origin) {
+    let view = card.issueViews.get(origin)
+    if (view) return view
     const wrap = document.createElement('div')
     wrap.className = 'model-route-issues'
+    wrap.hidden = true
     const title = document.createElement('p')
     title.className = 'hint'
-    title.textContent = 'Refused model routes on this site (page content stayed in Chrome):'
-    const routes = document.createElement('ul')
-    for (const route of list.slice(0, 32)) {
-      const row = document.createElement('li')
-      row.textContent = route.endpoint
-        ? `${route.key}: ${route.host} (${route.endpoint}) is not on this list.`
-        : `${route.key}: no endpoint (${ROUTE_REASONS[route.reason] || 'not resolvable'}). Set it in this profile's config.yaml; it cannot be allowed here.`
-      routes.append(row)
-    }
-    wrap.append(title, routes)
+    const list = document.createElement('ul')
+    wrap.append(title, list)
+    view = { wrap, title, list, rows: new Map(), signature: '', changedAt: -Infinity }
+    card.issueViews.set(origin, view)
+    return view
+  }
+  const settled = view => performance.now() - view.changedAt >= LIST_SETTLE_MS && press.at - view.changedAt >= LIST_SETTLE_MS
+  function endpointRow(card, origin, view, endpoint, host, local) {
     const site = origin.replace(/^https?:\/\//, '')
-    for (const endpoint of [...new Set(list.map(route => route.endpoint).filter(value => typeof value === 'string'))]) {
-      const allow = document.createElement('button')
-      allow.type = 'button'
-      allow.className = 'secondary-button compact model-endpoint-allow'
-      allow.textContent = `Allow this endpoint for ${site}`
-      allow.setAttribute('aria-label', `Allow ${endpoint} for ${origin} (${card.profile})`)
-      allow.addEventListener('click', event => {
-        if (!event.isTrusted || !intended(allow)) { render(); return }
-        send({ action: 'grant-allow-endpoint', profile: card.profile, origin, endpoint })
-      })
-      wrap.append(allow)
+    const row = document.createElement('li')
+    row.className = 'model-route-endpoint'
+    const text = document.createElement('span')
+    const allow = document.createElement('button')
+    allow.type = 'button'
+    allow.className = 'secondary-button compact model-endpoint-allow'
+    allow.dataset.endpoint = endpoint
+    allow.textContent = `Allow ${host} (${endpoint}) for ${site}`
+    allow.setAttribute('aria-label', `Allow ${endpoint} for ${origin} (${card.profile})`)
+    const warning = document.createElement('p')
+    warning.className = 'local-warning model-endpoint-warning'
+    warning.hidden = true
+    const confirm = document.createElement('button')
+    confirm.type = 'button'
+    confirm.className = 'secondary-button compact model-endpoint-confirm'
+    confirm.hidden = true
+    confirm.textContent = `Send ${site} content to ${host}`
+    confirm.setAttribute('aria-label', `Confirm: send mail and page content from ${origin} to ${host} (${card.profile})`)
+    allow.addEventListener('click', event => {
+      if (!event.isTrusted || !intended(allow) || !settled(view)) { render(); return }
+      if (local) { send({ action: 'grant-allow-endpoint', profile: card.profile, origin, endpoint }); return }
+      warning.textContent = `Mail and page content from ${site} will be sent to ${host}, which is not this computer. Confirm only if ${host} is where that content may go.`
+      warning.hidden = false; confirm.hidden = false
+    })
+    confirm.addEventListener('click', event => {
+      if (!event.isTrusted || !intended(confirm) || !settled(view) || confirm.hidden) { render(); return }
+      warning.hidden = true; confirm.hidden = true
+      send({ action: 'grant-allow-endpoint', profile: card.profile, origin, endpoint, confirmHost: host })
+    })
+    row.append(text, allow, warning, confirm)
+    return { row, text, warning, confirm }
+  }
+  function updateIssues(card, origin, list) {
+    const view = issueView(card, origin)
+    const routes = Array.isArray(list) ? list.slice(0, 32) : []
+    const signature = JSON.stringify(routes)
+    if (signature === view.signature) return view
+    view.signature = signature
+    view.changedAt = performance.now()
+    const at = routes.find(route => Number.isFinite(route?.at))?.at
+    view.title.textContent = `Model routes refused at ${Number.isFinite(at) ? new Date(at).toLocaleTimeString() : 'an unknown time'} on this site (page content stayed in Chrome):`
+    const groups = new Map(), rows = []
+    for (const route of routes) {
+      if (typeof route?.endpoint === 'string') {
+        if (!groups.has(route.endpoint)) groups.set(route.endpoint, { host: String(route.host || ''), local: route.class === 'local', keys: [] })
+        groups.get(route.endpoint).keys.push(String(route.key))
+      }
     }
-    return wrap
+    for (const endpoint of [...view.rows.keys()]) if (!groups.has(endpoint)) view.rows.delete(endpoint)
+    for (const route of routes) {
+      if (typeof route?.endpoint === 'string') {
+        if (rows.some(row => row.dataset?.endpoint === route.endpoint)) continue
+        const group = groups.get(route.endpoint)
+        let item = view.rows.get(route.endpoint)
+        if (!item || item.local !== group.local || item.host !== group.host) {
+          item = { ...endpointRow(card, origin, view, route.endpoint, group.host, group.local), local: group.local, host: group.host }
+          view.rows.set(route.endpoint, item)
+        }
+        item.row.dataset.endpoint = route.endpoint
+        item.text.textContent = `${group.keys.join(', ')}: ${group.host} (${route.endpoint}) is not on this list. `
+        item.warning.hidden = true; item.confirm.hidden = true
+        rows.push(item.row)
+      } else {
+        const row = document.createElement('li')
+        row.textContent = `${route?.key}: no endpoint (${reasonText(route?.reason)}). Set it in this profile's config.yaml; it cannot be allowed here.`
+        rows.push(row)
+      }
+    }
+    view.list.replaceChildren(...rows)
+    view.wrap.hidden = rows.length === 0
+    return view
   }
 
   function renderGrants(card, entry) {
-    const signature = JSON.stringify([entry.grants, entry.grantOptions || {}, entry.modelRouteIssues || {}])
-    if (card.signature === signature) return
-    const hadFocus = card.grants.contains(document.activeElement)
-    card.grants.replaceChildren(...entry.grants.map(origin => {
-      const row = document.createElement('li')
-      const text = document.createElement('span')
-      text.className = 'grant-origin'
-      text.textContent = origin
-      const button = document.createElement('button')
-      button.type = 'button'
-      button.className = 'link-button'
-      button.textContent = 'Remove'
-      button.setAttribute('aria-label', `Remove ${origin} for ${card.profile}`)
-      button.addEventListener('click', trusted(() => send({ action: 'grant-remove', profile: card.profile, origin })))
-      row.append(text, button, grantOptionsEditor(card, origin, entry.grantOptions?.[origin], entry.modelRouteIssues?.[origin]))
-      return row
-    }))
-    card.none.hidden = entry.grants.length > 0
-    card.signature = signature
-    if (hadFocus) card.input.focus()
+    // 0.4.6 review: a refusal only updates the issue boxes; the rows and option editors are rebuilt on grant changes.
+    const signature = JSON.stringify([entry.grants, entry.grantOptions || {}])
+    for (const origin of [...card.issueViews.keys()]) if (!entry.grants.includes(origin)) card.issueViews.delete(origin)
+    if (card.signature !== signature) {
+      const hadFocus = card.grants.contains(document.activeElement)
+      card.grants.replaceChildren(...entry.grants.map(origin => {
+        const row = document.createElement('li')
+        const text = document.createElement('span')
+        text.className = 'grant-origin'
+        text.textContent = origin
+        const button = document.createElement('button')
+        button.type = 'button'
+        button.className = 'link-button'
+        button.textContent = 'Remove'
+        button.setAttribute('aria-label', `Remove ${origin} for ${card.profile}`)
+        button.addEventListener('click', trusted(() => send({ action: 'grant-remove', profile: card.profile, origin })))
+        row.append(text, button, grantOptionsEditor(card, origin, entry.grantOptions?.[origin]), issueView(card, origin).wrap)
+        return row
+      }))
+      card.none.hidden = entry.grants.length > 0
+      card.signature = signature
+      if (hadFocus) card.input.focus()
+    }
+    for (const origin of entry.grants) updateIssues(card, origin, entry.modelRouteIssues?.[origin])
   }
 
   function renderRequests() {
@@ -370,6 +437,8 @@
         : `Its cron jobs and scripts cannot wait for approval, so no one can approve their uploads. To let them attach files from these ${folders} on granted sites, turn on 'Allow unattended uploads' above (off by default).`
       for (const control of [card.toggle, card.unattended, card.scripts, card.uploads, card.input, card.remove, card.add]) control.disabled = disabled
       renderGrants(card, entry)
+      // 0.4.6 review: the grant rows' own controls (Remove, Save options, Allow, Confirm) follow the same state.
+      for (const control of card.grants.querySelectorAll('button, input, select, textarea')) control.disabled = disabled
     })
     empty.hidden = links.length > 0
     renderRequests()

@@ -42,6 +42,7 @@ import uuid
 
 from . import _profile, _remote, _root, _location
 from . import cron_support
+from . import refusal_fixes
 from .catalog import BY_CANONICAL, BY_NAME, validate
 from .pairing import PairingStateUnreadable, StateNotPrivate, valid_label
 
@@ -156,8 +157,10 @@ class SidecarClient:
 
     def send(self, prepared):
         canonical, args, target = prepared
-        return cron_support.annotate(_remote(self._key_dir, self._root, self.profile, canonical, args, CALLER, target,
-                                             self.wire_session, client=CLIENT, connect_wait_ms=self.wait_ms))
+        # 0.4.6 review: scripts get the same {fixId, text} fix on a refusal as the agent's tools.
+        return refusal_fixes.attach(cron_support.annotate(_remote(self._key_dir, self._root, self.profile, canonical, args, CALLER,
+                                                                  target, self.wire_session, client=CLIENT,
+                                                                  connect_wait_ms=self.wait_ms)), self.profile)
 
     def call(self, tool, args=None, timeout_ms=None):
         """Run one tool; returns the tool's JSON value ``{'ok': True, 'data': ...}`` or ``{'ok': False, 'error': ...}``."""
@@ -189,7 +192,7 @@ class SidecarClient:
                         connect_wait_ms=wait)
         if value.get('ok') is False and value.get('error', {}).get('code') == 'not_running':
             return cron_support.verdict('broker_not_running')
-        return cron_support.annotate(value)
+        return refusal_fixes.attach(cron_support.annotate(value), self.profile)
 
 
 _default = None

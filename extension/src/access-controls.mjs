@@ -4,9 +4,11 @@
 // pending link requests. The extension's store is the source of truth; the broker only receives
 // the `links` list. Every mutation arrives through the local gate's trusted side-panel port
 // (handle()) or from broker frames that can only ASK (requestLink), never grant.
-import { normalizeGrant, GrantError, MAX_GRANTS_PER_PROFILE, multiTenantGrant, multiTenantWarning, normalizeGrantOptions, grantOptionsForUrl, normalizeModelEndpoint, urlMatchesGrant, MAX_MODEL_ENDPOINTS } from './site-grants.mjs'
+import { normalizeGrant, GrantError, MAX_GRANTS_PER_PROFILE, multiTenantGrant, multiTenantWarning, normalizeGrantOptions, grantOptionsForUrl, normalizeModelEndpoint, urlMatchesGrant, MAX_MODEL_ENDPOINTS, isLoopbackEndpoint } from './site-grants.mjs'
 
 export const ACCESS_KEY = 'sidecarAgentAccess'
+// 0.4.6 review: how long the panel offers "Allow" for a refused model route.
+export const MODEL_ISSUE_TTL_MS = 10 * 60 * 1000
 export const PROFILE_NAME = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/
 export const CALLERS = Object.freeze(['chat', 'cron', 'panel', 'cli', 'unknown'])
 // SECURITY-DECISIONS-R4 X4: only these exact strings are attended callers; every other value is treated as cron.
@@ -69,8 +71,11 @@ export function createAccessControls(chrome, { linkTimeoutMs = LINK_TIMEOUT_MS, 
   // R27: the folder sets the connected broker announced (memory only; unknown until it does).
   let announced = {}
   // 0.4.6: the model routes the last refusal of each profile named, per page URL (memory only; never persisted). The
-  // panel offers "Allow this endpoint" only for an endpoint listed here; nothing is ever allowed automatically.
+  // panel offers "Allow this endpoint" only for an endpoint listed here; nothing is ever allowed automatically. 0.4.6
+  // review: a record expires after MODEL_ISSUE_TTL_MS and is dropped when a check passes on a page the same grant covers,
+  // on unlink, unpairing, grant removal or options change, and when the broker disconnects.
   const modelIssues = new Map()
+  const dropIssues = profile => { if (modelIssues.delete(profile)) emit('settings') }
   const requests = new Map(), listeners = new Set()
   let persistence = Promise.resolve(), transaction = Promise.resolve()
   // Read-modify-write changes run one at a time, so two panels cannot restore stale access state.
@@ -117,13 +122,14 @@ export function createAccessControls(chrome, { linkTimeoutMs = LINK_TIMEOUT_MS, 
   // already allows: { grant: [{ key, endpoint|null, host|null, reason }] }.
   function issuesFor(profile) {
     const issue = modelIssues.get(profile)
-    if (!issue || !linked(profile)) return {}
+    if (issue && !(now() - issue.at <= MODEL_ISSUE_TTL_MS)) modelIssues.delete(profile)
+    if (!modelIssues.has(profile) || !linked(profile)) return {}
     const out = {}
     for (const grant of entry(profile).grants) {
       const options = entry(profile).grantOptions?.[grant]
       if (options?.localModelOnly !== true || !urlMatchesGrant(issue.url, grant)) continue
       const routes = issue.routes.filter(route => route.endpoint === null || !options.allowedModelEndpoints.includes(route.endpoint))
-      if (routes.length) out[grant] = routes.map(route => ({ ...route }))
+      if (routes.length) out[grant] = routes.map(route => ({ ...route, at: issue.at }))
     }
     return out
   }
@@ -135,10 +141,19 @@ export function createAccessControls(chrome, { linkTimeoutMs = LINK_TIMEOUT_MS, 
       if (!route || typeof route.key !== 'string' || typeof route.reason !== 'string') continue
       let endpoint = null
       try { endpoint = route.endpoint === null ? null : normalizeModelEndpoint(route.endpoint) } catch { continue }
-      clean.push({ key: route.key, endpoint, host: endpoint === null ? null : new URL(endpoint).host, reason: route.reason })
+      clean.push({ key: route.key, endpoint, host: endpoint === null ? null : new URL(endpoint).host, reason: route.reason,
+        class: endpoint === null ? null : isLoopbackEndpoint(endpoint) ? 'local' : 'remote' })
     }
-    modelIssues.set(profile, { url, routes: clean })
+    modelIssues.set(profile, { url, routes: clean, at: now() })
     emit('settings')
+  }
+  // 0.4.6 review: a passing check (profile and URL) drops the record when a grant of the profile covers both pages; no
+  // profile drops every record (broker disconnect).
+  function clearModelRoutes(profile, url) {
+    if (profile === undefined) { if (modelIssues.size) { modelIssues.clear(); emit('settings') } return }
+    const issue = modelIssues.get(profile)
+    if (!issue) return
+    if (typeof url !== 'string' || entry(profile).grants.some(grant => urlMatchesGrant(url, grant) && urlMatchesGrant(issue.url, grant))) dropIssues(profile)
   }
 
   async function setLinked(profile, value) {
@@ -150,6 +165,7 @@ export function createAccessControls(chrome, { linkTimeoutMs = LINK_TIMEOUT_MS, 
     }
     else { next.links = next.links.filter(name => name !== profile); delete next.profiles[profile] }
     await persist(next)
+    if (!value) dropIssues(profile)
   }
 
   function settleLink(id, allowed, reason) {
@@ -248,6 +264,7 @@ export function createAccessControls(chrome, { linkTimeoutMs = LINK_TIMEOUT_MS, 
       // A grant added or removed starts or ends with the full lane (no options).
       if (next.profiles[profile].grantOptions) { delete next.profiles[profile].grantOptions[origin]; if (!Object.keys(next.profiles[profile].grantOptions).length) delete next.profiles[profile].grantOptions }
       if (action === 'grant-add') await persist(next); else await reducing(profile, () => persist(next))
+      dropIssues(profile)
       emit('settings')
       return { action, profile, origin }
     }
@@ -264,6 +281,7 @@ export function createAccessControls(chrome, { linkTimeoutMs = LINK_TIMEOUT_MS, 
       next.profiles[profile] = { ...current, ...(Object.keys(all).length ? { grantOptions: all } : {}) }
       if (!Object.keys(all).length) delete next.profiles[profile].grantOptions
       await reducing(profile, () => persist(next))
+      dropIssues(profile)
       emit('settings')
       return { action, profile, origin, lane: options.lane }
     }
@@ -278,12 +296,17 @@ export function createAccessControls(chrome, { linkTimeoutMs = LINK_TIMEOUT_MS, 
       if (!current.grants.includes(origin) || options?.localModelOnly !== true) throw fail('LOCAL_GRANT_INVALID', 'That site grant is not local model only')
       if (!(issuesFor(profile)[origin] || []).some(route => route.endpoint === endpoint)) throw fail('LOCAL_GRANT_INVALID', 'No refused model route of this profile used that endpoint on this site')
       if (options.allowedModelEndpoints.length >= MAX_MODEL_ENDPOINTS) throw fail('LOCAL_GRANT_INVALID', `List at most ${MAX_MODEL_ENDPOINTS} model endpoints.`)
+      // 0.4.6 review: an endpoint outside this computer needs a second trusted confirmation that names its host.
+      const host = new URL(endpoint).host
+      if (!isLoopbackEndpoint(endpoint) && message.confirmHost !== host) {
+        throw Object.assign(fail('LOCAL_ENDPOINT_CONFIRM_REQUIRED', `Mail and page content from ${origin} would be sent to ${host}. Confirm that host first.`), { origin, endpoint, host })
+      }
       const next = clone()
       const saved = next.profiles[profile] || { ...current, grants: current.grants.slice() }
       next.profiles[profile] = { ...saved, grantOptions: { ...(saved.grantOptions || {}), [origin]: normalizeGrantOptions({ ...options, allowedModelEndpoints: [...options.allowedModelEndpoints, endpoint] }) } }
       await reducing(profile, () => persist(next))
       emit('settings')
-      return { action, profile, origin, endpoint }
+      return { action, profile, origin, endpoint, host }
     }
     throw fail('LOCAL_ACCESS_INVALID', 'Unknown agent access change')
   }
@@ -306,7 +329,7 @@ export function createAccessControls(chrome, { linkTimeoutMs = LINK_TIMEOUT_MS, 
     if (!state.links.length && state.initialLink === null && !Object.keys(state.profiles).length) return
     // Unpairing revokes everything tied to this pairing: links, grants and tab permissions.
     const next = clone(); next.links = []; next.profiles = {}; next.initialLink = null
-    await reducing(undefined, () => persist(next)); emit('links')
+    await reducing(undefined, () => persist(next)); modelIssues.clear(); emit('links')
   }
 
   // R27 (review F2): the broker announced each linked profile's upload folder set. A profile whose approved
@@ -331,7 +354,7 @@ export function createAccessControls(chrome, { linkTimeoutMs = LINK_TIMEOUT_MS, 
   }
 
   return {
-    ready, view, handle, requestLink, cancelLinkRequests, ensureInitialLink, clearLinks, setUploadFolders, noteModelRoutes,
+    ready, view, handle, requestLink, cancelLinkRequests, ensureInitialLink, clearLinks, setUploadFolders, noteModelRoutes, clearModelRoutes,
     links: () => state.links.slice(),
     isLinked: profile => isProfileName(profile) && linked(profile),
     grantsFor: profile => (isProfileName(profile) && linked(profile) ? entry(profile).grants.slice() : []),

@@ -231,19 +231,28 @@ export function modelRoutesVerdict(models, allowed = []) {
   return { ok: true }
 }
 // 0.4.6: every route the verdict above would refuse (same comparison), for diagnostics: key, the normalized endpoint
-// (kept inside the extension for the panel's "Allow this endpoint"), its host only (what the model is told) and why.
-// A missing or incomplete route list is one 'model_routes' entry. At most 32 entries.
-export const ROUTE_FAIL_REASONS = Object.freeze(['not_listed', 'unresolved', 'routes_unknown', 'auto', 'bare_model', 'no_provider', 'unknown_provider', 'no_url', 'invalid_url', 'external_memory'])
+// and its host (kept inside the extension for the panel), why it failed, and its class: 'local' (this computer) or
+// 'remote' (0.4.6 review: the class, never the host, is what the model is told). A missing or incomplete route list is
+// one 'model_routes' entry. At most 32 entries; a route is never dropped for its host's spelling.
+export const ROUTE_FAIL_REASONS = Object.freeze(['not_listed', 'unresolved', 'routes_unknown', 'auto', 'bare_model', 'no_provider', 'unknown_provider', 'no_url',
+  'invalid_url', 'external_memory', 'conflicting_url', 'main_not_pinned', 'unsupported'])
 export const MAX_FAILING_ROUTES = 32
+// localhost (and *.localhost), 127.0.0.0/8 and ::1: an endpoint on this computer.
+export function isLoopbackEndpoint(endpoint) {
+  let host
+  try { host = new URL(endpoint).hostname.toLowerCase() } catch { return false }
+  if (host === 'localhost' || host.endsWith('.localhost') || host === '[::1]') return true
+  return /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(host)
+}
 export function modelRoutesFailing(models, allowed = []) {
-  if (!models || models.complete !== true || !Array.isArray(models.routes) || !models.routes.length) return [{ key: 'model_routes', endpoint: null, host: null, reason: 'routes_unknown' }]
+  if (!models || models.complete !== true || !Array.isArray(models.routes) || !models.routes.length) return [{ key: 'model_routes', endpoint: null, host: null, reason: 'routes_unknown', class: null }]
   const out = []
   for (const route of models.routes) {
     let endpoint = null
     try { endpoint = route.endpoint === null ? null : normalizeModelEndpoint(route.endpoint) } catch { endpoint = null }
     if (endpoint !== null && allowed.includes(endpoint)) continue
     const reason = endpoint !== null ? 'not_listed' : ROUTE_FAIL_REASONS.slice(3).includes(route.reason) ? route.reason : 'unresolved'
-    out.push({ key: route.key, endpoint, host: endpoint === null ? null : new URL(endpoint).host, reason })
+    out.push({ key: route.key, endpoint, host: endpoint === null ? null : new URL(endpoint).host, reason, class: endpoint === null ? null : isLoopbackEndpoint(endpoint) ? 'local' : 'remote' })
     if (out.length >= MAX_FAILING_ROUTES) break
   }
   return out

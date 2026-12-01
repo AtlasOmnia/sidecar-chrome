@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Atlas Omnia
-"""R37 (plugin 0.4.6, friction fixes): which model routes the local-model-only check reads (and the one it may skip),
+"""R37 (plugin 0.4.6, friction fixes): which model routes the local-model-only check reads (all of them; see
+test_r37_review.py for the review fixes),
 the failing-route diagnostics of model_not_allowed, the unattended-upload refusal text and the ``fix`` of every
 refusal. Synthetic data only (example.com hosts, a 'mail-profile' profile name)."""
 import json
@@ -38,7 +39,7 @@ CONTENT_ROUTES = ('compression', 'session_search', 'title_generation', 'vision',
 def pinned(**aux_overrides):
     """A local-model profile whose every route (main, delegation, every Hermes aux task) is pinned to ENDPOINT."""
     local = {'provider': 'custom:local', 'model': 'local/model', 'base_url': ENDPOINT}
-    aux = {task: dict(local) for task in HERMES_AUX_TASKS + LEFTOVER_AUX_TASKS}
+    aux = {task: dict(local) for task in HERMES_AUX_TASKS + LEFTOVER_AUX_TASKS + ('side_question',)}
     aux.update(aux_overrides)
     return {'model': {'default': 'local/model', 'provider': 'custom:local', 'base_url': ENDPOINT},
             'providers': {'custom:local': {'api': ENDPOINT}, 'custom:cloud': {'api': CLOUD}},
@@ -65,23 +66,7 @@ class RouteScope(unittest.TestCase):
         for task in HERMES_AUX_TASKS:
             self.assertIsNone(by['auxiliary.' + task]['endpoint'], task)
             self.assertEqual(by['auxiliary.' + task]['reason'], 'auto', task)
-        self.assertEqual(value['exempt'], [])
-
-    def test_disabled_title_generation_is_exempt_with_its_reason_and_nothing_else_is(self):
-        config = pinned(title_generation={'enabled': False, 'provider': 'auto', 'fallback_chain': [{'provider': 'openrouter'}]})
-        value = locality.resolve_routes(config, default_aux=HERMES_AUX_TASKS)
-        keys = [r['key'] for r in value['routes']]
-        self.assertNotIn('auxiliary.title_generation', keys)
-        self.assertNotIn('auxiliary.title_generation.fallback_chain[0]', keys)
-        self.assertEqual(value['exempt'], [{'key': 'auxiliary.title_generation', 'why': 'disabled'}])
-        self.assertEqual({r['endpoint'] for r in value['routes']}, {ENDPOINT})
-        # Only the exact boolean switches it off; a string, the upgrade switch alone or background_review stay checked.
-        for spec in ({'enabled': 'false', 'provider': 'auto'}, {'model_upgrade_enabled': False, 'provider': 'auto'}):
-            by = {r['key']: r for r in locality.resolve_routes(pinned(title_generation=spec), default_aux=HERMES_AUX_TASKS)['routes']}
-            self.assertIsNone(by['auxiliary.title_generation']['endpoint'], spec)
-        by = {r['key']: r for r in locality.resolve_routes(pinned(background_review={'enabled': False, 'provider': 'auto'}),
-                                                          default_aux=HERMES_AUX_TASKS)['routes']}
-        self.assertIsNone(by['auxiliary.background_review']['endpoint'], '/refine still uses it')
+        self.assertNotIn('exempt', value, '0.4.6 review: there are no exempt routes')
 
     def test_an_auxiliary_tasks_own_fallback_chain_is_checked(self):
         config = pinned(vision={'provider': 'custom:local', 'fallback_chain': [{'provider': 'custom:cloud'}, {'provider': 'openrouter'}]})
@@ -120,10 +105,11 @@ class RouteScope(unittest.TestCase):
         self.assertIn('auxiliary.compression: no endpoint (automatic provider selection', text)
         self.assertIn('model: api.example.com', text)
         self.assertIn('auxiliary.vision: 127.0.0.1:18080', text)
-        self.assertIn('Not checked (never called): auxiliary.title_generation (enabled: false)', text)
+        self.assertIn('none exempt', text)
+        self.assertIn('auxiliary.title_generation: no endpoint (automatic provider selection', text)
         for line in text.splitlines()[1:]:
             self.assertNotIn('/v1', line, 'per-route lines name hosts only')
-        self.assertIn('unknown', locality.doctor_text({'complete': False, 'routes': []}))
+        self.assertIn('incomplete', locality.doctor_text({'complete': False, 'routes': []}))
 
     def test_safety_doc_classifies_every_hermes_auxiliary_task(self):
         rows = {}
@@ -136,10 +122,9 @@ class RouteScope(unittest.TestCase):
             self.assertEqual(check, 'checked', task)
         for task in CONTENT_ROUTES:
             self.assertTrue(rows['auxiliary.' + task][0].startswith('yes'), task)
-        self.assertEqual(rows['auxiliary.title_generationwith `enabled: false`'], ('no (never called)', 'exempt'))
         for key in ('model', 'fallback_providers[i]', 'delegation', 'auxiliary.<task>.fallback_chain[i]', 'memory.provider'):
             self.assertEqual(rows[key][1], 'checked', key)
-        self.assertEqual([k for k, v in rows.items() if v[1] != 'checked'], ['auxiliary.title_generationwith `enabled: false`'])
+        self.assertEqual([k for k, v in rows.items() if v[1] != 'checked'], [])
 
 
 @unittest.skipUnless(NODE, 'needs Node to run the extension verdict')
@@ -148,7 +133,8 @@ class SecurityRegression(unittest.TestCase):
         for task in CONTENT_ROUTES:
             routes = locality.resolve_routes(pinned(**{task: {'provider': 'custom:cloud'}}), default_aux=HERMES_AUX_TASKS)
             got = failing(routes, [ENDPOINT])
-            self.assertEqual(got, [{'key': 'auxiliary.' + task, 'endpoint': CLOUD, 'host': 'api.example.com', 'reason': 'not_listed'}], task)
+            self.assertEqual(got, [{'key': 'auxiliary.' + task, 'endpoint': CLOUD, 'host': 'api.example.com', 'reason': 'not_listed',
+                                    'class': 'remote'}], task)
         routes = locality.resolve_routes(pinned(), default_aux=HERMES_AUX_TASKS)
         self.assertEqual(failing(routes, [ENDPOINT]), [])
 
@@ -156,30 +142,32 @@ class SecurityRegression(unittest.TestCase):
         config = pinned(compression={'provider': 'auto'}, vision={'provider': 'auto'})
         config['model'] = {'provider': 'custom:cloud'}
         got = failing(locality.resolve_routes(config, default_aux=()), [ENDPOINT])
-        self.assertEqual(got, [{'key': 'model', 'endpoint': CLOUD, 'host': 'api.example.com', 'reason': 'not_listed'},
-                               {'key': 'auxiliary.compression', 'endpoint': None, 'host': None, 'reason': 'auto'},
-                               {'key': 'auxiliary.vision', 'endpoint': None, 'host': None, 'reason': 'auto'}])
+        self.assertEqual(got, [{'key': 'model', 'endpoint': CLOUD, 'host': 'api.example.com', 'reason': 'not_listed', 'class': 'remote'},
+                               {'key': 'auxiliary.compression', 'endpoint': None, 'host': None, 'reason': 'auto', 'class': None},
+                               {'key': 'auxiliary.vision', 'endpoint': None, 'host': None, 'reason': 'auto', 'class': None}])
 
 
 class FailingRouteDiagnostics(unittest.TestCase):
-    def test_model_not_allowed_lists_each_failing_route_by_name_and_host_only(self):
+    def test_model_not_allowed_lists_each_failing_route_by_name_reason_and_class_only(self):
+        # 0.4.6 review: the model gets key, reason and class (local/remote) only; hosts go to the panel and doctor.
         error = {'code': 'model_not_allowed', 'routeKey': 'model', 'origin': 'https://outlook.cloud.microsoft', 'fixId': 'pin_model_route',
-                 'routes': [{'key': 'model', 'host': 'cloud.example.com', 'reason': 'not_listed', 'endpoint': 'https://x/secret'},
-                            {'key': 'auxiliary.compression', 'host': None, 'reason': 'auto'},
-                            {'key': 'bad key!', 'host': 'a.example.com', 'reason': 'not_listed'},
-                            {'key': 'auxiliary.vision', 'host': 'a.example.com/path', 'reason': 'not_listed'},
+                 'routes': [{'key': 'model', 'host': 'cloud.example.com', 'class': 'remote', 'reason': 'not_listed', 'endpoint': 'https://x/secret'},
+                            {'key': 'auxiliary.compression', 'host': None, 'class': None, 'reason': 'auto'},
+                            {'key': 'bad key!', 'host': 'a.example.com', 'class': 'remote', 'reason': 'not_listed'},
                             {'key': 'auxiliary.mcp', 'host': None, 'reason': 'made up'}]}
         value = refusal_fixes.attach(broker_module._extension_failure(error), 'mail-profile')
         out = value['error']
         self.assertEqual(out['code'], 'model_not_allowed')
         self.assertEqual(out['routeKey'], 'model', 'kept for compatibility')
-        self.assertEqual(out['routes'], [{'key': 'model', 'host': 'cloud.example.com', 'reason': 'not_listed'},
-                                         {'key': 'auxiliary.compression', 'host': None, 'reason': 'auto'}])
-        self.assertIn('model (cloud.example.com: endpoint not on this site grant', out['message'])
+        self.assertEqual(out['routes'], [{'key': 'model', 'reason': 'not_listed', 'class': 'remote'},
+                                         {'key': 'auxiliary.compression', 'reason': 'auto', 'class': None},
+                                         {'key': 'unnamed_route', 'reason': 'not_listed', 'class': 'remote'},
+                                         {'key': 'auxiliary.mcp', 'reason': 'unresolved', 'class': None}])
+        self.assertIn("model (an endpoint on another host: endpoint not on this site grant", out['message'])
         self.assertIn('auxiliary.compression (no endpoint: automatic provider selection', out['message'])
         self.assertEqual(out['fix']['fixId'], 'pin_model_route')
         dumped = json.dumps(value)
-        for leak in ('secret', '/path', 'made up', 'bad key'):
+        for leak in ('secret', 'cloud.example.com', 'a.example.com', 'made up', 'bad key'):
             self.assertNotIn(leak, dumped)
 
     def test_an_old_extension_without_a_route_list_keeps_the_single_route_answer(self):

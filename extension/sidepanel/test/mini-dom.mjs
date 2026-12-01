@@ -100,14 +100,14 @@ export function createDom() {
   return doc
 }
 
-// Run a panel script against a fresh DOM and a fake local-control port. Returns the document, the messages the
+// Run a panel script against a fresh DOM and a fake local-control port (optionally a fake performance clock). Returns the document, the messages the
 // script posted and a function that delivers a message from the worker.
-export function runPanelScript(file, { confirm = () => true } = {}) {
+export function runPanelScript(file, { confirm = () => true, performance: clock = performance } = {}) {
   const document = createDom()
   const sent = [], listeners = []
   const port = { postMessage: message => sent.push(JSON.parse(JSON.stringify(message))), disconnect() {},
     onMessage: { addListener: fn => listeners.push(fn) }, onDisconnect: { addListener() {} } }
-  const context = vm.createContext({ document, window: { confirm, HermesCalmView: null }, navigator: {}, performance, console,
+  const context = vm.createContext({ document, window: { confirm, HermesCalmView: null }, navigator: {}, performance: clock, console,
     chrome: { runtime: { connect: () => port, sendMessage() {} } }, setTimeout, clearTimeout, requestAnimationFrame: fn => setTimeout(fn, 0),
     MutationObserver: class { observe() {} disconnect() {} } })
   context.window.document = document

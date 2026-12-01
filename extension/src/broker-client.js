@@ -208,19 +208,22 @@ export function brokerError(error) {
   // 0.4.6: the target origin (for the fix sentence) on refusals tied to a site grant.
   if (['needs_approval', 'model_not_allowed', 'lane_refused', 'account_mismatch', 'account_unknown'].includes(mapped) &&
       typeof error.origin === 'string' && /^https?:\/\/[A-Za-z0-9.-]+(?::\d{1,5})?$/.test(error.origin)) result.origin = error.origin
-  // 0.4.6: every failing model route by key, host only and reason (validated; never an endpoint path or key).
+  // 0.4.6 review: every failing model route by key, reason and class (local = this computer, remote = another host).
+  // Never a host, endpoint path or key (the panel and doctor show hosts), and never dropped: an unknown key becomes
+  // 'unnamed_route', an unknown reason 'unresolved', an unknown class null.
   if (mapped === 'model_not_allowed' && Array.isArray(error.routes)) {
-    result.routes = error.routes.filter(route => route && typeof route.key === 'string' && /^[A-Za-z0-9_.:[\]-]{1,80}$/.test(route.key) &&
-      ROUTE_REASONS.includes(route.reason) && (route.host === null || (typeof route.host === 'string' && HOST.test(route.host))))
-      .slice(0, 32).map(({ key, host, reason }) => ({ key, host, reason }))
+    result.routes = error.routes.slice(0, 32).map(route => ({
+      key: typeof route?.key === 'string' && /^[A-Za-z0-9_.:[\]-]{1,80}$/.test(route.key) ? route.key : 'unnamed_route',
+      reason: ROUTE_REASONS.includes(route?.reason) ? route.reason : 'unresolved',
+      class: ['local', 'remote'].includes(route?.class) ? route.class : null }))
   }
   // 0.4.6: the fix the worker chose, only when it is one allowed for this code (the broker validates it again).
   const fixId = fixIdFor(mapped, error?.fixId)
   if (fixId && fixId === error?.fixId) result.fixId = fixId
   return result
 }
-const ROUTE_REASONS = ['not_listed', 'unresolved', 'routes_unknown', 'auto', 'bare_model', 'no_provider', 'unknown_provider', 'no_url', 'invalid_url', 'external_memory']
-const HOST = /^(?:[a-z0-9-]{1,63}\.){0,126}[a-z0-9-]{1,63}(?::\d{1,5})?$|^\[[0-9a-f:.]{2,45}\](?::\d{1,5})?$/
+const ROUTE_REASONS = ['not_listed', 'unresolved', 'routes_unknown', 'auto', 'bare_model', 'no_provider', 'unknown_provider', 'no_url', 'invalid_url', 'external_memory',
+  'conflicting_url', 'main_not_pinned', 'unsupported']
 export function createBrokerClient({ chrome, dispatch, onDisconnect = () => {}, WebSocket: Socket = globalThis.WebSocket,
   timers = globalThis, now = () => Date.now(), getLinks = () => [], onLinkRequest = (_request, reply) => reply(false),
   onUploadFolders = () => {}, onReadiness = async () => null }) {

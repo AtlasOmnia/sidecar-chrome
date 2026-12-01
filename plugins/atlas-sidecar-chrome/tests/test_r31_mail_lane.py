@@ -29,7 +29,9 @@ except ImportError:   # pragma: no cover - depends on the environment
 ENDPOINT = 'http://127.0.0.1:18080/v1'
 NODE = shutil.which('node')
 GRANTS = Path(plugin.__file__).resolve().parents[2] / 'extension' / 'src' / 'site-grants.mjs'
-AUX = ('vision', 'compression', 'approval', 'mcp', 'title_generation', 'curator', 'monitor', 'session_search', 'flush_memories')
+# 0.4.6 review: side_question is always checked (Hermes calls it but it is not in DEFAULT_CONFIG).
+AUX = ('vision', 'compression', 'approval', 'mcp', 'title_generation', 'curator', 'monitor', 'session_search', 'flush_memories',
+       'side_question')
 
 
 def mail_profile_shaped(**overrides):
@@ -94,8 +96,8 @@ class Routes(unittest.TestCase):
         by = {r['key']: r['endpoint'] for r in locality.resolve_routes(aux, default_aux=())['routes']}
         for key in ('auxiliary.vision', 'auxiliary.mcp', 'auxiliary.monitor', 'fallback_providers[0]', 'memory.provider', 'smart_model_routing.cheap_model'):
             self.assertIsNone(by[key], key)
-        # 0.4.6: the result also lists exempt routes, and an unresolved route says why (R37).
-        self.assertEqual(locality.resolve_routes(None), {'complete': False, 'routes': [], 'exempt': []})
+        # 0.4.6: an unreadable config says why the list is incomplete, and an unresolved route says why (R37).
+        self.assertEqual(locality.resolve_routes(None), {'complete': False, 'routes': [], 'incomplete': 'unreadable'})
         self.assertEqual(locality.resolve_routes({'model': 'bare-name'}, default_aux=())['routes'][0], {'key': 'model', 'endpoint': None, 'reason': 'bare_model'})
 
     def test_delegation_without_its_own_provider_inherits_the_main_route(self):
