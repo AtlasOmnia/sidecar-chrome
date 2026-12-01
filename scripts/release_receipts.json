@@ -687,15 +687,15 @@
       "id": "macos-0.4.6-r37-local-suites",
       "date": "2026-12-01",
       "platform": "macOS arm64 local Python 3.11/3.13 and Node suites; no Linux or Windows run.",
-      "result": "LOCAL SUITES PASS on a git-archive export of the code commit: Python 3.11 and 3.13 each 470 passed, 19 skipped, 227 subtests passed (471/18 in the checkout, where the release-manifest Git test runs); extension 1051/1051; side panel 47/47; vendor pins 3/3. New R37 tests failed first on 0.4.5: plugin 13/17 with only the new table module copied in, extension 8/8, side panel 3/4.",
-      "scope": "Friction fixes: model-route scope review (all routes stay checked except auxiliary.title_generation with enabled: false; aux fallback_chain now checked), failing-route list on model_not_allowed, chrome_mail_ready and doctor, panel Allow this endpoint for a refused route, Allow unattended uploads coupling and refusal text, error.fix on 25 refusal codes and in the decision log. Panel behaviour ran on the real panel scripts in a minimal Node DOM. NOT cross-platform CI, NOT an isolated Chrome for Testing or gateway run, NOT real-Outlook acceptance, NOT a security review or release. Evidence: docs/0.4.6-local-verification.md. No push, tag or install.",
+      "result": "LOCAL SUITES PASS on a git-archive export of the code commit (0.4.6 with the R37 security review fixes): Python 3.11 and 3.13 each 487 passed, 19 skipped, 227 subtests passed (488/18 in the checkout, where the release-manifest Git test runs; 490/16 with Hermes importable); extension 1059/1059; side panel 53/53; vendor pins 3/3. Review tests failed first on the first 0.4.6 cut (67bdf50): plugin 18/18, extension 7/8, side panel 6/6. Replaces the first cut's receipt (fe2cae6).",
+      "scope": "Friction fixes plus both security reviews' findings: no exempt model routes; base_url honoured only where Hermes uses it (unknown_provider, auto, main_not_pinned, conflicting_url otherwise); side_question, cron.model_provider, moa.active_preset, delegation.backend(s), model aliases and codex_app_server checked; fail-closed route lists; model gets route key, reason and local/remote class only; panel Allow buttons name host and endpoint in their own rows, keyed by endpoint, 500 ms settle, second confirmation for a remote host (worker-enforced); refused-route records cleared and expiring; refusal log origin only from the throw site, collapsed and capped; audit entry names the allowed host; script client attaches error.fix. Panel behaviour ran on the real panel scripts in a minimal Node DOM. NOT cross-platform CI, NOT an isolated Chrome for Testing or gateway run, NOT real-Outlook acceptance, NOT a further security review or release. Evidence: docs/0.4.6-local-verification.md. No push, tag or install.",
       "tested": {
-        "commit": "fe2cae64fabacfa783fb3b806c0753f4aca7bf6e",
-        "gitTree": "193bb95f5386e640dbca3e864c0c20ee46caeb6f",
-        "source": "Git-object export of the code commit and deterministic release packager (two builds, identical bytes). Final registration changes changelog, verification note, receipt and manifest metadata only.",
-        "extensionZipSha256": "ce19f898ef607bc403ff76f237413e5fb9523cae5ccb4ed0572ae68bbc77aa9e",
-        "pluginTreeSha256": "97a3027663c1c0686eb4be7aafe410cbcec053c9caa880ca4864702e5e935b1c",
-        "receiptSha256": "99a80295737a9875952393c3f12c1a4457307e3a388048af1225d0e56af9ba86"
+        "commit": "8aace1c9381d9ed545a63f0f624a5769ede469eb",
+        "gitTree": "3101e15ebcfff03522f710eb910aace0b1de8737",
+        "source": "Git-object export of the code commit and deterministic release packager (two builds, identical bytes). Final registration changes the verification note and receipt metadata only.",
+        "extensionZipSha256": "0cb1d23116190b161f8a67742b85c58dcf2420803f9a33caec323e1404e89494",
+        "pluginTreeSha256": "710c9fbcbf6b3097f37a5bed55a75143ec8f8d4bad8f3653967a00c6a964586a",
+        "receiptSha256": "2cf7d0fcb99efffc158a2fec80ddcee8030b08319fd7e2de8884ae2c31ff87f3"
       }
     }
   ]
