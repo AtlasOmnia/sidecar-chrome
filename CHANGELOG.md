@@ -10,6 +10,8 @@
 - The example local model endpoint is `http://127.0.0.1:8080/v1` (was port 18080; a second local endpoint in tests is
   port 8081), in tests and in the two shipped example strings: the allowed-endpoints placeholder in the side panel and
   the "a full URL like ..." message when an endpoint is not a URL.
+- README: describes the published release (plugin from this repository, zip and `SHA256SUMS` on Releases; not in
+  the Hermes plugin catalog yet; releases unsigned, without attestations) and a shorter license line.
 - Version 0.4.6.1 for the extension and the plugin. Local suites only (macOS); no cross-platform CI, live Chrome or
   real-site run.
 

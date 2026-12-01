@@ -45,17 +45,17 @@ See [CHANGELOG.md](CHANGELOG.md) for version history and detailed operational no
 
 Requirements: **Chrome 140+**, **Hermes Agent 0.23.1+** with plugin lifecycle/command support, a configured model, and a local gateway on the same computer as Chrome. Native Windows is supported; a WSL-to-Windows or network-forwarded setup is not covered. Use `hermes -p <profile> …` consistently when installing into a named profile.
 
-**Distribution status:** 0.4.6.1 is a pre-publication candidate. Release and repository links describe the intended public route; do not assume downloadable artifacts or a catalog listing are available yet.
+**Distribution status:** published on GitHub: the plugin installs from this repository, and the extension zip and `SHA256SUMS` are on [Releases](https://github.com/AtlasOmnia/sidecar-chrome/releases). Sidecar is not in the Hermes plugin catalog yet.
 
 ### 1. Install the Hermes plugin
 
-In macOS Terminal or Windows PowerShell, once repository access is available:
+In macOS Terminal or Windows PowerShell:
 
 ```sh
 hermes plugins install https://github.com/AtlasOmnia/sidecar-chrome#plugins/atlas-sidecar-chrome --enable
 ```
 
-This installs the plugin only. It must load in the gateway process (`plugins.isolation: in_process`). The draft catalog entry is not published.
+This installs the plugin only. It must load in the gateway process (`plugins.isolation: in_process`). It is not in the Hermes plugin catalog yet.
 
 ### 2. Enable panel chat (optional)
 
@@ -89,7 +89,7 @@ Start `hermes gateway run`. If the intended gateway is already running, restart 
 
 ### 3. Load the extension
 
-Once published, get `sidecar-chrome-extension-0.4.6.1.zip` and `SHA256SUMS` from [Releases](https://github.com/AtlasOmnia/sidecar-chrome/releases). Check the archive before extracting:
+Get `sidecar-chrome-extension-0.4.6.1.zip` and `SHA256SUMS` from [Releases](https://github.com/AtlasOmnia/sidecar-chrome/releases). Check the archive before extracting:
 
 ```sh
 # macOS
@@ -212,4 +212,4 @@ See [Testing](docs/testing.md), [Architecture](docs/architecture.md) and [releas
 
 ## License
 
-[Apache-2.0](LICENSE), with notices in [NOTICE](NOTICE). Portions originate in Atlas Omnia's MIT-licensed Hermes for Chrome; the generated Public Suffix List is MPL-2.0. Not affiliated with or endorsed by Google or Nous Research. Google Chrome is a trademark of Google LLC.
+[Apache-2.0](LICENSE). See [NOTICE](NOTICE) for third-party notices, including the MPL-2.0 Public Suffix List. Not affiliated with or endorsed by Google or Nous Research. Google Chrome is a trademark of Google LLC.
