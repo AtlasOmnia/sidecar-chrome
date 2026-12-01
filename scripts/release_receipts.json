@@ -712,6 +712,21 @@
         "pluginTreeSha256": "1b2486b94c10710798bdb59f6d4b227c5f6a7272ba632ddc3d86ad622416a9c4",
         "receiptSha256": "7fbb77639ae01e0edbe152f93ac633a168aa14ab04899799c727c1a768d16be4"
       }
+    },
+    {
+      "id": "macos-0.4.6.2-r39-local-suites",
+      "date": "2026-12-01",
+      "platform": "macOS arm64 local Python 3.11/3.13 and Node suites; no Linux or Windows run.",
+      "result": "LOCAL SUITES PASS on a git-archive export of the code commit (0.4.6.2: docs and metadata only): Python 3.11 and 3.13 each 522 passed, 23 skipped, 227 subtests passed; extension 1069/1069; side panel 58/58; vendor pins 3/3. Differential test against Hermes not re-run (no resolver change).",
+      "scope": "Plugin README for the catalog page; install/status wording true before and after the catalog listing; broker VERSION 0.4.6.2; neutral wording for internal reviewer labels; pairing-label fixture. No behavior change. NOT cross-platform CI, NOT a live Chrome or real-site run, NOT a security review or release. Evidence: docs/0.4.6.2-local-verification.md. No push, tag or install.",
+      "tested": {
+        "commit": "bb29c8144488e7bae26f4186c33fd2e0f8bd6132",
+        "gitTree": "b64d920d861f9ad93957efe174d3d1a2870bc71f",
+        "source": "Git-object export of the code commit and deterministic release packager (two builds, identical bytes). Final registration changes the verification note and receipt metadata only.",
+        "extensionZipSha256": "3b289b094d1f50d59e705fb4e45585168aa613fc1be93e6689249938813f6998",
+        "pluginTreeSha256": "c993b743faafabe8d0f85f43f1169edab6a891a22e75e564b4583a77ec1a0e43",
+        "receiptSha256": "039d2d70c5d5ab08b2fd7189824fb894573805912132145ea3417c7081123fcc"
+      }
     }
   ]
 }
