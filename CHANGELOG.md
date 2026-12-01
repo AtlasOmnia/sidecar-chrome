@@ -1,5 +1,20 @@
 # Changelog
 
+## Extension 0.4.6.2, plugin 0.4.6.2 — catalog submission
+
+0.4.6.2: docs and metadata only; no behavior change.
+
+- New `plugins/atlas-sidecar-chrome/README.md` for the plugin's catalog page: what it is, requirements, install (by
+  catalog name or from GitHub), loading the extension zip with its checksum, pairing, approvals, site grants, cron and
+  the Outlook lanes, safety links and license.
+- The README, `SECURITY.md` and the status lines in the docs describe installation from the Hermes plugin catalog once
+  the listing is live, or directly from GitHub, so they stay true before and after the listing.
+- The broker's status and version string is now `0.4.6.2` (it still said 0.4.6 in 0.4.6.1), matching the extension
+  and plugin versions.
+- Internal reviewer-profile labels and an internal folder reference are replaced with neutral wording ("two independent
+  security reviews", reviewer A/B); finding IDs are kept. A pairing-label test fixture is now "Mod account".
+- Local suites only (macOS); no cross-platform CI, live Chrome or real-site run.
+
 ## Extension 0.4.6.1, plugin 0.4.6.1 — neutral examples
 
 0.4.6.1: docs/tests and example text only; no behavior change.
@@ -760,7 +775,7 @@ Fixes from the independent review of extension 0.2.1 / plugin 0.2.0.
 
 ## Unreleased — R19 element-bound typing approval and gated target lookup
 
-Fixes the FINAL16 release blockers (dev-critic2 F18-05/F18-06; dev-critic F20-01 to F20-05).
+Fixes the FINAL16 release blockers (reviewer B: F18-05/F18-06; reviewer A: F20-01 to F20-05).
 
 - **Approval is bound to the exact element (F18-05).** The typing target is resolved once in
   the content script's isolated world (`hermes-local-bind`) and kept there under a random,

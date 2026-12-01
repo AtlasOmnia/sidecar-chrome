@@ -1,7 +1,7 @@
 # Sidecar for Chrome — security round 2 decisions (coordinator, 2026-11-24)
 
-Inputs (required reading): `REREVIEW-dev-critic.md` (R2-01…R2-11, section 6 claims audit) and `REREVIEW-dev-critic2.md`
-(RR2-01…RR2-03, claims/release items) in the private review handoff folder,
+Inputs (required reading): two independent round-2 security reviews, reviewer A (R2-01…R2-11, section 6 claims audit)
+and reviewer B (RR2-01…RR2-03, claims/release items),
 on snapshot 3771435. These amend SECURITY-DECISIONS-R1.md; where they conflict, this file wins. Every fix gets a
 failing-first regression test that asserts zero side effects / zero disclosure, not only an error string.
 

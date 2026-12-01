@@ -54,7 +54,7 @@ from .pairing import (EXTENSION_RE, PairProtocolOutdated, StateNotPrivate, drop_
 from .uploads import REASONS as UPLOAD_REASONS, UploadRefused, folder_digest, resolve as resolve_upload, valid_name as valid_upload_name
 from .ws import WebSocket, WebSocketError, accept_key
 
-VERSION = '0.4.6'
+VERSION = '0.4.6.2'
 PROTOCOL = proto3.PROTOCOL
 NOT_RUNNING = 'Sidecar for Chrome is not running: start the Hermes gateway with the atlas-sidecar-chrome plugin enabled.'
 NOT_CONNECTED = 'Chrome is not connected: open Chrome and the Sidecar panel, or pair with /sidecar-chrome pair.'

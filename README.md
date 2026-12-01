@@ -1,6 +1,6 @@
 # Sidecar for Chrome
 
-**Hermes Agent, in your Chrome side panel.** By Atlas Omnia · **0.4.6.1**
+**Hermes Agent, in your Chrome side panel.** By Atlas Omnia · **0.4.6.2**
 
 Sidecar for Chrome is a Hermes Agent plugin and companion Chrome extension that lets Hermes work in your own signed-in Chrome, with chat and action approvals in Chrome's side panel. Read pages, find controls, navigate, type, capture screenshots and upload approved files without moving your browsing into a separate automation session. Use it from the panel, your Hermes chats, scheduled jobs or deterministic scripts; the local gateway connects the two components without a native messaging host, MCP bridge or Node service.
 
@@ -45,17 +45,23 @@ See [CHANGELOG.md](CHANGELOG.md) for version history and detailed operational no
 
 Requirements: **Chrome 140+**, **Hermes Agent 0.23.1+** with plugin lifecycle/command support, a configured model, and a local gateway on the same computer as Chrome. Native Windows is supported; a WSL-to-Windows or network-forwarded setup is not covered. Use `hermes -p <profile> …` consistently when installing into a named profile.
 
-**Distribution status:** published on GitHub: the plugin installs from this repository, and the extension zip and `SHA256SUMS` are on [Releases](https://github.com/AtlasOmnia/sidecar-chrome/releases). Sidecar is not in the Hermes plugin catalog yet.
+**Distribution status:** published on GitHub: the extension zip and `SHA256SUMS` are on [Releases](https://github.com/AtlasOmnia/sidecar-chrome/releases). Install the plugin from the Hermes plugin catalog (`hermes plugins install atlas-sidecar-chrome`) once the listing is live, or directly from GitHub as below.
 
 ### 1. Install the Hermes plugin
 
-In macOS Terminal or Windows PowerShell:
+In macOS Terminal or Windows PowerShell, from the Hermes plugin catalog once the listing is live:
+
+```sh
+hermes plugins install atlas-sidecar-chrome --enable
+```
+
+or directly from GitHub:
 
 ```sh
 hermes plugins install https://github.com/AtlasOmnia/sidecar-chrome#plugins/atlas-sidecar-chrome --enable
 ```
 
-This installs the plugin only. It must load in the gateway process (`plugins.isolation: in_process`). It is not in the Hermes plugin catalog yet.
+This installs the plugin only. It must load in the gateway process (`plugins.isolation: in_process`).
 
 ### 2. Enable panel chat (optional)
 
@@ -89,16 +95,16 @@ Start `hermes gateway run`. If the intended gateway is already running, restart 
 
 ### 3. Load the extension
 
-Get `sidecar-chrome-extension-0.4.6.1.zip` and `SHA256SUMS` from [Releases](https://github.com/AtlasOmnia/sidecar-chrome/releases). Check the archive before extracting:
+Get `sidecar-chrome-extension-0.4.6.2.zip` and `SHA256SUMS` from [Releases](https://github.com/AtlasOmnia/sidecar-chrome/releases). Check the archive before extracting:
 
 ```sh
 # macOS
-shasum -a 256 sidecar-chrome-extension-0.4.6.1.zip
+shasum -a 256 sidecar-chrome-extension-0.4.6.2.zip
 ```
 
 ```powershell
 # Windows
-Get-FileHash .\sidecar-chrome-extension-0.4.6.1.zip -Algorithm SHA256
+Get-FileHash .\sidecar-chrome-extension-0.4.6.2.zip -Algorithm SHA256
 ```
 
 Compare with `SHA256SUMS`. Checksums verify integrity, not publisher identity: releases are **unsigned, without attestations**.

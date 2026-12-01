@@ -1,9 +1,10 @@
 # Security policy
 
 Sidecar for Chrome (a Hermes plugin plus an MV3 Chrome extension) by Atlas Omnia.
-Version 0.4.6.1 is published on GitHub (plugin from this repository, extension zip
-and `SHA256SUMS` on Releases); only the latest release is supported. Sidecar is
-submitted for the Hermes plugin catalog; the catalog entry pins the published commit.
+Version 0.4.6.2 is published on GitHub (extension zip and `SHA256SUMS` on
+Releases); only the latest release is supported. The plugin installs from the
+Hermes plugin catalog (`atlas-sidecar-chrome`) once the listing is live, or
+directly from this repository; the catalog entry pins the published commit.
 
 ## Reporting a vulnerability
 

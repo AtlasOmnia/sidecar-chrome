@@ -1,7 +1,7 @@
 # Sidecar for Chrome — security round 4 decisions (coordinator, 2026-11-25)
 
-Inputs: `FINAL-dev-critic.md` (PASS_WITH_FIXES; F4-01, F4-02, nits R3-08, R3-09, R3-11, R2-14) and
-`FINAL-dev-critic2.md` (FAIL; R4-01, R4-02, R4-03) in the private review handoff folder, on 3cea18b.
+Inputs: two independent round-4 security reviews, reviewer A (PASS_WITH_FIXES; F4-01, F4-02, nits R3-08, R3-09,
+R3-11, R2-14) and reviewer B (FAIL; R4-01, R4-02, R4-03), on 3cea18b.
 Amends R1–R3. Failing-first tests with zero-side-effect assertions for every item.
 
 ## Plugin

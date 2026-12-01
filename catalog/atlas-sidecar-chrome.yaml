@@ -9,7 +9,7 @@ repo: https://github.com/AtlasOmnia/sidecar-chrome
 subdir: plugins/atlas-sidecar-chrome
 docs_url: https://github.com/AtlasOmnia/sidecar-chrome#readme
 sha: TODO
-version: "0.4.6.1"
+version: "0.4.6.2"
 description: >-
   Sidecar for Chrome by Atlas Omnia: Hermes in Chrome's side panel, with native chrome_* tools that work in your real,
   signed-in Chrome. Published on GitHub: install this plugin, load the companion extension zip from Releases unpacked

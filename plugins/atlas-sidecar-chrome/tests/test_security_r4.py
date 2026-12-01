@@ -31,7 +31,7 @@ from sidecar_chrome_test_plugin import proto3
 from sidecar_chrome_test_plugin.pairing import (PairProtocolOutdated, ProfileDirMismatch, StateNotPrivate,
                                                 read_command_key, write_command_key, write_private)
 
-# FINAL-dev-critic2.md R4-01: two valid profile names whose round-3 folder names were identical.
+# Round-4 reviewer B, R4-01: two valid profile names whose round-3 folder names were identical.
 COLLIDING = ('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa117054', 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa161491')
 
 

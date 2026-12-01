@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Atlas Omnia
 name: atlas-sidecar-chrome
-version: 0.4.6.1
+version: 0.4.6.2
 description: "Sidecar for Chrome by Atlas Omnia: 48 native Chrome tools (incl. chrome_ready for cron jobs and draft-only chrome_mail_* tools for Outlook on the web that manage their own mail tab) with extension-local approvals, per-site lanes and a paired loopback chat broker. Requires the companion Chrome extension; page JavaScript evaluation is not available in v1."
 author: Atlas Omnia
 license: Apache-2.0

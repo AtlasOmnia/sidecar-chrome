@@ -393,11 +393,11 @@ test('pairing label: trimmed, control characters removed, 40-char cap, default "
   assert.equal(pairingLabel(''), 'Chrome');
   assert.equal(pairingLabel('', 'me@example.com'), 'me@example.com');
   assert.throws(() => pairingLabel('x'.repeat(41)), /40 characters/);
-  const f = fixture({ label: 'reddit mod' }); await f.broker.pair(CODE, 8670, { label: ' reddit mod ', chromeProfile: 'me@example.com' });
+  const f = fixture({ label: 'Mod account' }); await f.broker.pair(CODE, 8670, { label: ' Mod account ', chromeProfile: 'me@example.com' });
   const body = JSON.parse(f.requests[0].body);
-  assert.equal(body.label, 'reddit mod'); assert.equal(body.chromeProfile, 'me@example.com');
-  assert.equal(f.store.sidecarPairing.label, 'reddit mod');
-  const restored = createBroker(f); await restored.load(); assert.equal(restored.pairing.label, 'reddit mod');
+  assert.equal(body.label, 'Mod account'); assert.equal(body.chromeProfile, 'me@example.com');
+  assert.equal(f.store.sidecarPairing.label, 'Mod account');
+  const restored = createBroker(f); await restored.load(); assert.equal(restored.pairing.label, 'Mod account');
   const w = fixture({ label: 'Work' }); await w.broker.pair(CODE, 8670, { label: '  ', chromeProfile: 'me@example.com' });
   assert.equal(JSON.parse(w.requests[0].body).label, undefined);
   assert.equal(w.store.sidecarPairing.label, 'Work');

@@ -7,7 +7,7 @@ exchange. The decisions are recorded in
 [round 3](SECURITY-DECISIONS-R3.md) and [round 4](SECURITY-DECISIONS-R4.md)
 (the newest wins where they conflict); all win over the older build contracts
 ([CONTRACT.md](CONTRACT.md), [CONTRACT-cron-mode.md](CONTRACT-cron-mode.md)).
-Version 0.4.6.1 is published on GitHub; Sidecar is submitted for the Hermes plugin catalog; the catalog entry pins the published commit.
+Version 0.4.6.2 is published on GitHub; the Hermes plugin catalog entry (once listed) pins the published commit.
 
 Live status: builds up to security round 2 passed live runs on macOS (Chrome for
 Testing 156 and 145) and on Windows 11 (Chrome for Testing 156 and 149, with the

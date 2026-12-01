@@ -1,6 +1,6 @@
 # Testing and release packaging
 
-0.4.6.1 is published on GitHub; Sidecar is submitted for the Hermes plugin catalog; the catalog entry pins the published commit. Unit tests, live browser
+0.4.6.2 is published on GitHub; the Hermes plugin catalog entry (once listed) pins the published commit. Unit tests, live browser
 acceptance, model chat, Windows installation and publication are distinct gates;
 passing one says nothing about the others.
 
@@ -738,8 +738,8 @@ disposable Hermes profile afterwards. No publication or CI pass is implied.
 
 ## R20 final-candidate acceptance
 
-Commit `44417a5` (tree `280d807f…`, extension ZIP `d7911d0a…4521`, plugin tree `1abf1222…64f2`); FINAL18 (dev-critic2) and FINAL17
-(dev-critic, R19 typing path) report no security blocker.
+Commit `44417a5` (tree `280d807f…`, extension ZIP `d7911d0a…4521`, plugin tree `1abf1222…64f2`); FINAL18 and FINAL17
+(two independent security reviews, R19 typing path) report no security blocker.
 
 - **macOS (`macos-r20-live`)**, CfT 156 and 145: 209 PASS each, incl. baseline 82/82 and typing 11/11 (label before/wrapping, name,
   selector, target_not_found without a card, element swap while the card is pending, used and unverifiable tabs). The nested-frames

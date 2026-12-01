@@ -1,7 +1,7 @@
 # Sidecar for Chrome — security round 3 decisions (coordinator, 2026-11-24)
 
-Inputs: round-3 reviews `REREVIEW3-dev-critic.md` (R3-01…R3-07, claims C-1…C-6) and `REREVIEW3-dev-critic2.md`
-(RR3-01…RR3-03, release list) in the private review handoff folder, on snapshot ed7b2e3. Both: PASS_WITH_FIXES.
+Inputs: two independent round-3 security reviews, reviewer A (R3-01…R3-07, claims C-1…C-6) and reviewer B
+(RR3-01…RR3-03, release list), on snapshot ed7b2e3. Both: PASS_WITH_FIXES.
 These amend R1/R2 decisions. Every fix gets a failing-first test with zero-side-effect assertions.
 
 ## E. Extension policy

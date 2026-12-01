@@ -103,7 +103,7 @@ class MailTabThroughTheBroker(integration.BrokerBase):
         self.assertEqual(seen, ['chrome.mail.openTab'])
 
     def test_version(self):
-        self.assertEqual(broker_module.VERSION, '0.4.6')
+        self.assertEqual(broker_module.VERSION, '0.4.6.2')
 
 
 if __name__ == '__main__':

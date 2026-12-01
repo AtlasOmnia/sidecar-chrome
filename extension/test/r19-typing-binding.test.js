@@ -301,7 +301,7 @@ test('R19 caller-supplied binding markers are stripped; the handle never leaves 
   assert.equal(JSON.stringify(result).includes(bind.bindingId), false)
 })
 
-// ---------- FINAL16 dev-critic F20-02 / F20-03 / F20-04 / F20-05 ----------
+// ---------- FINAL16 reviewer A F20-02 / F20-03 / F20-04 / F20-05 ----------
 for (const miss of [true, false]) {
   test(`R19 F20-02: ${miss ? 'a lookup miss on site A is a read; a later write to ungranted B shows' : 'control: without the A lookup, the write to B shows no'} data-flow card`, async () => {
     const w = await wired({ worker: { mode: 'risky', grants: [] } })
@@ -395,7 +395,7 @@ test('R19 F20-05: a document without the content script gets it injected once, t
   assert.ok(w.f.log.executeScript.some(details => details.files?.includes('content-script.js')))
 })
 
-// The FINAL16 dev-critic F20-01 reproduction: a chat caller probes a used agent tab (plan radio
+// The FINAL16 reviewer A F20-01 reproduction: a chat caller probes a used agent tab (plan radio
 // ticked, a pin typed) with typing targets only and denies every card. Every probe must show the
 // card first and reach neither the page nor its DOM; the caller learns nothing.
 for (const mode of ['everything', 'risky', 'yolo']) {
