@@ -15,7 +15,7 @@ const ext = path.resolve(__dirname, '..')
 const load = name => import(pathToFileURL(path.join(ext, name)).href)
 
 const OWA = 'https://outlook.cloud.microsoft'
-const ENDPOINT = 'http://127.0.0.1:18080/v1'
+const ENDPOINT = 'http://127.0.0.1:8080/v1'
 const CLOUD = 'https://api.example.com/v1'
 const plain = value => JSON.parse(JSON.stringify(value))   // worker (vm realm) objects
 const route = (key, endpoint, reason) => ({ key, endpoint, ...(reason ? { reason } : {}) })

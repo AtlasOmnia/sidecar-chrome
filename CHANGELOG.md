@@ -1,5 +1,18 @@
 # Changelog
 
+## Extension 0.4.6.1, plugin 0.4.6.1 — neutral examples
+
+0.4.6.1: docs/tests and example text only; no behavior change.
+
+- Real-site examples replaced with neutral ones: the x.com profile, post id and `/<profile>/status/` selectors in the
+  R28/R29/R22 tests and the CHANGELOG now use `x.com/example`, `/example/status/` and a made-up post id; the subreddit
+  in the R22 navigation test is `r/example`.
+- The example local model endpoint is `http://127.0.0.1:8080/v1` (was port 18080; a second local endpoint in tests is
+  port 8081), in tests and in the two shipped example strings: the allowed-endpoints placeholder in the side panel and
+  the "a full URL like ..." message when an endpoint is not a URL.
+- Version 0.4.6.1 for the extension and the plugin. Local suites only (macOS); no cross-platform CI, live Chrome or
+  real-site run.
+
 ## Extension 0.4.6, plugin 0.4.6 — friction fixes (R37)
 
 What broke: on a mail profile with a local-model-only Outlook grant, the model-endpoint check answered a bare
@@ -419,7 +432,7 @@ cron navigation naming an unverifiable own tab (the old tab is still never updat
 
 ## Extension 0.2.4, plugin 0.2.3 — selector index, delivered clicks, post text, snapshot links (R29)
 
-What broke, seen live on x.com/AtlasOmnia with 0.2.3 (cron caller, granted origin):
+What broke, seen live on an x.com profile page with 0.2.3 (cron caller, granted origin):
 
 - **`chrome_find_element {selector, index:N}` returned the pinned post for every N.** The selector branch
   of the content script's target resolver returned the first usable match and never read `index`; only
@@ -476,10 +489,10 @@ guards: change before dispatch still `target_changed`, a non-navigating click re
 
 ## Extension 0.2.3, plugin 0.2.2 — honest click refusals, X post links (R28)
 
-What broke, seen live on x.com/AtlasOmnia with a granted cron profile:
+What broke, seen live on an x.com profile page with a granted cron profile:
 
 - **`chrome_click` on X post/timestamp links returned `invalid_args`** ("check the tool schema").
-  A read-only probe of the page found every `article a[href*="/AtlasOmnia/status/"]` inside a copy
+  A read-only probe of the page found every `article a[href*="/example/status/"]` inside a copy
   of the timeline that X keeps mounted under `<div hidden>` (display:none, zero-size rects). The
   selector fell back to the first match because no match was usable, and the click was refused with
   "Target element is not usable" (hidden ancestor). Refusing a hidden target is right; the defect was

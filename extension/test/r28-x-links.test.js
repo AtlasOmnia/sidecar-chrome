@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Atlas Omnia
 // R28: unattended clicks on X post links. Fixture markup mirrors a read-only live probe of
-// x.com/AtlasOmnia (CfT/Chrome, Nov 2026): every `article a[href*="/AtlasOmnia/status/"]` sat in a
+// x.com/example (CfT/Chrome, Nov 2026): every `article a[href*="/example/status/"]` sat in a
 // kept-alive copy of the timeline under `<div hidden>` (display:none, zero-size rects): timestamp
-// links `<a class="rounded-xs x-link ..." id="_R_..." data-base-ui-tooltip-trigger href="/AtlasOmnia/status/N">2h</a>`
+// links `<a class="rounded-xs x-link ..." id="_R_..." data-base-ui-tooltip-trigger href="/example/status/N">2h</a>`
 // and `<a aria-label="View count" href=".../analytics"><span>126</span></a>`, each inside a
 // `div[role=link]` post card. The click refusal there is correct (a hidden target); the defects were
 // (a) it came back as invalid_args ("check the tool schema"), (b) a stale nodeId came back as
@@ -15,18 +15,18 @@ const assert = require('node:assert/strict')
 const { loadRichTextHarness } = require('./fixtures/richtext-dom')
 const { workerFixture } = require('./fixtures/cron-worker')
 
-const PAGE = 'https://x.com/AtlasOmnia'
+const PAGE = 'https://x.com/example'
 const ZERO = () => ({ x: 0, y: 0, width: 0, height: 0, left: 0, top: 0, right: 0, bottom: 0 })
-const SELECTOR = 'article a[href*="/AtlasOmnia/status/"]'
+const SELECTOR = 'article a[href*="/example/status/"]'
 
 function post(dom, { id, label, hidden }) {
   const el = dom.el
   const article = el('article', {})
   const card = article.appendChild(el('div', { role: 'link', tabindex: '0' }))
   const header = card.appendChild(el('div', {}))
-  const time = header.appendChild(el('a', { class: 'rounded-xs x-link disabled:cursor-not-allowed disabled:opacity-70', id: `_R_${id}_`, 'data-base-ui-tooltip-trigger': '', href: `/AtlasOmnia/status/${id}` }, label))
+  const time = header.appendChild(el('a', { class: 'rounded-xs x-link disabled:cursor-not-allowed disabled:opacity-70', id: `_R_${id}_`, 'data-base-ui-tooltip-trigger': '', href: `/example/status/${id}` }, label))
   const group = card.appendChild(el('div', { role: 'group' }))
-  const views = group.appendChild(el('a', { class: 'x-link disabled:cursor-not-allowed', 'aria-label': 'View count', href: `/AtlasOmnia/status/${id}/analytics` }, el('span', {}, '126')))
+  const views = group.appendChild(el('a', { class: 'x-link disabled:cursor-not-allowed', 'aria-label': 'View count', href: `/example/status/${id}/analytics` }, el('span', {}, '126')))
   for (const a of [time, views]) {
     a.href = new URL(a.getAttribute('href'), PAGE).href
     a.clicks = 0
@@ -45,12 +45,12 @@ function xProfile({ visible = true, visibleInArticle = false, extra } = {}) {
     const keepAlive = dom.body.appendChild(el('div', { hidden: '' }))
     keepAlive.css = { display: 'none' }
     keepAlive.getBoundingClientRect = ZERO
-    const hiddenPost = post(dom, { id: '2124210488603021601', label: '2h', hidden: true })
+    const hiddenPost = post(dom, { id: '1000000000000000002', label: '2h', hidden: true })
     keepAlive.appendChild(hiddenPost.article)
     let shown = null
     if (visible) {
       const timeline = dom.body.appendChild(el('section', { 'aria-label': "Timeline: Atlas Omnia's posts" }))
-      shown = post(dom, { id: '2124210488603021601', label: '2h', hidden: false })
+      shown = post(dom, { id: '1000000000000000002', label: '2h', hidden: false })
       if (visibleInArticle) timeline.appendChild(shown.article)
       else timeline.appendChild(shown.article.childNodes[0]) // the rendered card without an <article> wrapper
     }
@@ -82,7 +82,7 @@ test('R28 a click whose selector matches only the hidden kept-alive timeline is 
     ['aria-disabled', parts => parts.shown.time.setAttribute('aria-disabled', 'true')]
   ]) {
     const v = xProfile({ visibleInArticle: true, extra: (_dom, parts) => setup(parts) })
-    const again = await rejection(v.send('chrome.click', { nodeId: (await v.send('chrome.findElement', { selector: 'section a[href*="/AtlasOmnia/status/"]', includeHidden: true })).element.nodeId }))
+    const again = await rejection(v.send('chrome.click', { nodeId: (await v.send('chrome.findElement', { selector: 'section a[href*="/example/status/"]', includeHidden: true })).element.nodeId }))
     assert.equal(again?.code, 'LOCAL_ACTION_TARGET_NOT_USABLE', name)
     assert.equal(v.shown.time.clicks, 0, name)
   }
@@ -93,13 +93,13 @@ test('R28 the same selector picks the visible post link over the hidden copy and
   await h.send('chrome.click', { selector: SELECTOR })
   assert.equal(h.shown.time.clicks, 1)
   assert.equal(h.hiddenPost.time.clicks, 0)
-  assert.equal(h.dom.navigatedTo, 'https://x.com/AtlasOmnia/status/2124210488603021601')
+  assert.equal(h.dom.navigatedTo, 'https://x.com/example/status/1000000000000000002')
 })
 
 test('R28 chrome.findElement returns a link\'s absolute href (read it, then chrome_navigate)', async () => {
   const h = xProfile()
   const found = await h.send('chrome.findElement', { role: 'link', text: '2h', exact: true })
-  assert.equal(found.element.href, 'https://x.com/AtlasOmnia/status/2124210488603021601')
+  assert.equal(found.element.href, 'https://x.com/example/status/1000000000000000002')
   assert.equal(found.element.rect.width > 0, true, 'the visible copy, not the hidden one')
   const button = await h.send('chrome.findElement', { role: 'button', text: 'Post' })
   assert.equal(Object.hasOwn(button.element, 'href'), false, 'only links carry href')
@@ -120,7 +120,7 @@ test('R28 a stale nodeId (the page re-rendered) is target_not_found, not invalid
 test('R28 clickByText and click share one risk classification of the same resolved element', async () => {
   const h = xProfile()
   const byText = await risk(h, 'chrome.clickByText', { role: 'link', text: '2h', exact: true })
-  const bySelector = await risk(h, 'chrome.click', { selector: 'a[href*="/AtlasOmnia/status/"]' })
+  const bySelector = await risk(h, 'chrome.click', { selector: 'a[href*="/example/status/"]' })
   assert.deepEqual({ risky: byText.risky, sensitive: byText.sensitive, destination: byText.destination }, { risky: false, sensitive: false, destination: null })
   assert.deepEqual(byText, bySelector)
   // "Post" in a button's text is not a risk signal for either tool (classification is structural).
@@ -180,7 +180,7 @@ test('R28 cron click on the hidden-only selector reports target_not_usable; the 
   const shown = await cronOnX({ visibleInArticle: true })
   await shown.f.run('chrome.click', { tabId: shown.tab.id, selector: SELECTOR, visual: false })
   assert.equal(shown.h.shown.time.clicks, 1)
-  assert.equal(shown.h.dom.navigatedTo, 'https://x.com/AtlasOmnia/status/2124210488603021601')
+  assert.equal(shown.h.dom.navigatedTo, 'https://x.com/example/status/1000000000000000002')
 })
 
 test('R28 risky targets ask identically for click and clickByText: "Pay now" on a payment form still needs approval', async () => {

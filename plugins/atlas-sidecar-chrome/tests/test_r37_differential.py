@@ -24,8 +24,8 @@ from urllib.parse import urlsplit
 
 HERE = Path(__file__).resolve().parent
 CASE = HERE / 'hermes_differential_case.py'
-LOCAL = 'http://127.0.0.1:18080/v1'
-LOCAL2 = 'http://127.0.0.1:18081/v1'
+LOCAL = 'http://127.0.0.1:8080/v1'
+LOCAL2 = 'http://127.0.0.1:8081/v1'
 REMOTE = 'https://proxy.example.com/v1'
 SAMPLE = ('deepseek', 'xai', 'gemini', 'anthropic', 'openrouter', 'openai', 'openai-codex', 'xai-oauth', 'nous', 'huggingface',
           'claude', 'codex', 'grok', 'google', 'or', 'hf', 'custom', 'custom:box', 'box', 'local', 'custom:local', 'ollama', 'vllm',

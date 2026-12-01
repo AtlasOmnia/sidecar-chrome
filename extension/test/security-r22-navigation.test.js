@@ -10,7 +10,7 @@ const test = require('node:test'), assert = require('node:assert/strict'), vm = 
 const { workerFixture, restartWorker } = require('./fixtures/fake-chrome')
 
 const GRANTS = ['https://x.com', 'https://*.reddit.com']
-const X = 'https://x.com/AtlasOmnia', REDDIT = 'https://www.reddit.com/r/hermesagent/'
+const X = 'https://x.com/example', REDDIT = 'https://www.reddit.com/r/example/'
 const tick = (ms = 0) => new Promise(resolve => setTimeout(resolve, ms))
 
 // One frame = one isolated-world context. shadowOf: id of the frame whose shadow tree holds it.

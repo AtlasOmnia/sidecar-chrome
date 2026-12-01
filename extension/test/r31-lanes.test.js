@@ -14,7 +14,7 @@ const ext = path.resolve(__dirname, '..')
 const load = name => import(pathToFileURL(path.join(ext, name)).href)
 
 const OWA = 'https://outlook.cloud.microsoft'
-const ENDPOINT = 'http://127.0.0.1:18080/v1'
+const ENDPOINT = 'http://127.0.0.1:8080/v1'
 const LOCAL_ROUTES = { complete: true, routes: [{ key: 'model', endpoint: ENDPOINT }, { key: 'auxiliary.vision', endpoint: ENDPOINT }, { key: 'delegation', endpoint: ENDPOINT }] }
 const CLOUD_ROUTES = { complete: true, routes: [{ key: 'model', endpoint: 'https://chatgpt.com/backend-api/codex' }, { key: 'auxiliary.vision', endpoint: null }] }
 const draftLane = (extra = {}) => ({ lane: 'draft', expectAccount: ACCOUNT, ...extra })
@@ -52,7 +52,7 @@ test('R31 1.1 legacy grants (0.3.0 storage, no options) load as the full lane; o
   assert.deepEqual(s.stored.sidecarAgentAccess.profiles.p.grantOptions, { [OWA]: { lane: 'draft', expectAccount: ACCOUNT, localModelOnly: true, allowedModelEndpoints: [ENDPOINT] } })
   assert.deepEqual(controls.grantOptionsFor('p', `${OWA}/mail/`), { lane: 'draft', accounts: [ACCOUNT], localModelOnly: true, allowedModelEndpoints: [ENDPOINT] })
   for (const bad of [{ lane: 'send' }, { lane: 'draft', expectAccount: 'not an address' }, { localModelOnly: true }, { localModelOnly: true, allowedModelEndpoints: ['http://u:p@127.0.0.1/v1'] },
-    { localModelOnly: true, allowedModelEndpoints: ['http://127.0.0.1:18080/v1?key=x'] }, { localModelOnly: 'yes', allowedModelEndpoints: [ENDPOINT] }]) {
+    { localModelOnly: true, allowedModelEndpoints: ['http://127.0.0.1:8080/v1?key=x'] }, { localModelOnly: 'yes', allowedModelEndpoints: [ENDPOINT] }]) {
     await assert.rejects(controls.handle({ action: 'grant-options', profile: 'p', origin: OWA, options: bad }), { code: 'LOCAL_GRANT_INVALID' }, JSON.stringify(bad))
   }
   await assert.rejects(controls.handle({ action: 'grant-options', profile: 'p', origin: 'https://other.example', options: { lane: 'read' } }), { code: 'LOCAL_GRANT_INVALID' }, 'only an existing grant')
@@ -186,7 +186,7 @@ test('R31 3.1 localModelOnly: content only for a profile whose every route is al
   await assert.rejects(w.call('chrome.dom.snapshot', {}, { modelRoutes: CLOUD_ROUTES }), { code: 'LOCAL_ACTION_MODEL_NOT_ALLOWED' })
   await assert.rejects(w.call('chrome.screenshot', {}, { modelRoutes: CLOUD_ROUTES }), { code: 'LOCAL_ACTION_MODEL_NOT_ALLOWED' })
   const opened = w.page.owa.events.opened.length
-  await assert.rejects(w.call('chrome.mail.open', { id: 'AAQkFIX002' }, { modelRoutes: { complete: true, routes: [{ key: 'model', endpoint: 'http://127.0.0.1:18081/v1' }] } }), { code: 'LOCAL_ACTION_MODEL_NOT_ALLOWED' }, 'another loopback port is not "local enough"')
+  await assert.rejects(w.call('chrome.mail.open', { id: 'AAQkFIX002' }, { modelRoutes: { complete: true, routes: [{ key: 'model', endpoint: 'http://127.0.0.1:8081/v1' }] } }), { code: 'LOCAL_ACTION_MODEL_NOT_ALLOWED' }, 'another loopback port is not "local enough"')
   assert.equal(w.page.owa.events.opened.length, opened)
   const ready = await w.call('chrome.mail.ready', {}, { modelRoutes: CLOUD_ROUTES })
   assert.deepEqual([ready.ready, ready.reason, ready.modelEndpoints, ready.modelRouteKey, ready.lane, ready.localModelOnly], [false, 'model_not_allowed', 'not_allowed', 'model', 'draft', true])

@@ -12,7 +12,7 @@ const { pathToFileURL } = require('node:url')
 const ext = path.resolve(__dirname, '..')
 const load = name => import(pathToFileURL(path.join(ext, name)).href)
 
-const ENDPOINT = 'http://127.0.0.1:18080/v1'
+const ENDPOINT = 'http://127.0.0.1:8080/v1'
 const CODEX = 'https://chatgpt.com/backend-api/codex'
 
 test('a dynamic_endpoint route keeps its reason and never passes', async () => {

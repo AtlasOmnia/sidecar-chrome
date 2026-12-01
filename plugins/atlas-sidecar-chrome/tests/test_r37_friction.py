@@ -17,7 +17,7 @@ from .provider_fixture import CATALOG, resolve_routes
 from sidecar_chrome_test_plugin import broker as broker_module
 from sidecar_chrome_test_plugin import locality, refusal_fixes
 
-ENDPOINT = 'http://127.0.0.1:18080/v1'
+ENDPOINT = 'http://127.0.0.1:8080/v1'
 CLOUD = 'https://api.example.com/v1'
 NODE = shutil.which('node')
 REPO = Path(plugin.__file__).resolve().parents[2]
@@ -105,7 +105,7 @@ class RouteScope(unittest.TestCase):
         text = locality.doctor_text(dict(resolve_routes(config, default_aux=HERMES_AUX_TASKS), complete=True))
         self.assertIn('auxiliary.compression: no endpoint (automatic provider selection', text)
         self.assertIn('model: api.example.com', text)
-        self.assertIn('auxiliary.vision: 127.0.0.1:18080', text)
+        self.assertIn('auxiliary.vision: 127.0.0.1:8080', text)
         self.assertIn('none exempt', text)
         self.assertIn('auxiliary.title_generation: no endpoint (automatic provider selection', text)
         for line in text.splitlines()[1:]:

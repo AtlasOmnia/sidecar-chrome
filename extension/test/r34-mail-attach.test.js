@@ -66,7 +66,7 @@ test('R34 attachment: autosave requires fresh saved evidence, never a stale save
 })
 async function worker({ lane = 'draft', expectAccount = ACCOUNT, unattended = true, local = false } = {}) {
   const p = await page()
-  const f = await workerFixture({ profiles: { moderation: { grants: [OWA], grantOptions: { [OWA]: { lane, expectAccount, ...(local ? { localModelOnly: true, allowedModelEndpoints: ['http://127.0.0.1:18080/v1'] } : {}) } }, mayUseMyTabs: false, unattendedUploads: unattended, uploadFolders: folders } } })
+  const f = await workerFixture({ profiles: { moderation: { grants: [OWA], grantOptions: { [OWA]: { lane, expectAccount, ...(local ? { localModelOnly: true, allowedModelEndpoints: ['http://127.0.0.1:8080/v1'] } : {}) } }, mayUseMyTabs: false, unattendedUploads: unattended, uploadFolders: folders } } })
   // The switch is tied to the broker-announced folder set, using the production access control API.
   await f.gate.access.setUploadFolders({ moderation: { count: 1, digest: folders } })
   if (unattended) await f.gate.access.handle({ action: 'unattended-uploads', profile: 'moderation', value: true })

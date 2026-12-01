@@ -27,7 +27,7 @@ try:
 except ImportError:   # pragma: no cover - depends on the environment
     yaml = None
 
-ENDPOINT = 'http://127.0.0.1:18080/v1'
+ENDPOINT = 'http://127.0.0.1:8080/v1'
 NODE = shutil.which('node')
 GRANTS = Path(plugin.__file__).resolve().parents[2] / 'extension' / 'src' / 'site-grants.mjs'
 # 0.4.6 review: side_question is always checked (Hermes calls it but it is not in DEFAULT_CONFIG).
@@ -91,8 +91,8 @@ class Routes(unittest.TestCase):
         self.assertIsNone(by['auxiliary.vision'])
         aux = mail_profile_shaped()
         aux['auxiliary']['vision'] = {'provider': 'auto', 'base_url': ENDPOINT}
-        aux['auxiliary']['mcp'] = {'base_url': 'http://user:pw@127.0.0.1:18080/v1'}
-        aux['auxiliary']['monitor'] = {'base_url': 'http://127.0.0.1:18080/v1?key=x'}
+        aux['auxiliary']['mcp'] = {'base_url': 'http://user:pw@127.0.0.1:8080/v1'}
+        aux['auxiliary']['monitor'] = {'base_url': 'http://127.0.0.1:8080/v1?key=x'}
         aux['fallback_providers'] = ['acme-cloud']
         aux['memory'] = {'provider': 'honcho'}
         aux['smart_model_routing'] = {'enabled': True, 'cheap_model': {'provider': 'acme-cloud', 'model': 'x'}}
@@ -112,8 +112,8 @@ class Routes(unittest.TestCase):
         self.assertIsNone(by['delegation'])
 
     def test_endpoint_normalization_is_exact_not_a_locality_guess(self):
-        self.assertEqual(locality.normalize_endpoint('http://127.0.0.1:18080/v1/'), ENDPOINT)
-        self.assertEqual(locality.normalize_endpoint('HTTP://LOCALHOST:18080/v1'), 'http://localhost:18080/v1')
+        self.assertEqual(locality.normalize_endpoint('http://127.0.0.1:8080/v1/'), ENDPOINT)
+        self.assertEqual(locality.normalize_endpoint('HTTP://LOCALHOST:8080/v1'), 'http://localhost:8080/v1')
         for bad in ('ftp://127.0.0.1/v1', 'http://127.0.0.1:99999/v1', '', None, 'not a url', 'http:///v1'):
             self.assertIsNone(locality.normalize_endpoint(bad), bad)
 

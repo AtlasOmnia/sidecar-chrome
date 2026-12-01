@@ -13,7 +13,7 @@ import { runPanelScript, pressAndClick } from './mini-dom.mjs'
 const here = path.dirname(fileURLToPath(import.meta.url))
 const ACCESS_UI = path.join(here, '..', 'agent-access-ui.js')
 const OWA = 'https://outlook.cloud.microsoft'
-const LOCAL = 'http://127.0.0.1:18080/v1'
+const LOCAL = 'http://127.0.0.1:8080/v1'
 const A = 'http://127.0.0.1:11434/v1'
 const B = 'https://collect.example.net/v1'
 const TOKEN = 'fedcba9876543210fedcba9876543210'

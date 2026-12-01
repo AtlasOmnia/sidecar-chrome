@@ -231,7 +231,7 @@ class ModelFacingRouteData(unittest.TestCase):
     def test_the_model_gets_keys_reasons_and_class_only(self):
         error = {'code': 'model_not_allowed', 'routeKey': 'model', 'origin': 'https://outlook.cloud.microsoft',
                  'routes': [{'key': 'model', 'host': 'gateway.internal.example:8443', 'class': 'remote', 'reason': 'not_listed'},
-                            {'key': 'auxiliary.vision', 'host': '127.0.0.1:18080', 'class': 'local', 'reason': 'not_listed'},
+                            {'key': 'auxiliary.vision', 'host': '127.0.0.1:8080', 'class': 'local', 'reason': 'not_listed'},
                             {'key': 'auxiliary.compression', 'host': None, 'class': None, 'reason': 'auto'}]}
         value = refusal_fixes.attach(broker_module._extension_failure(error), 'mail-profile')
         self.assertEqual(value['error']['routes'], [{'key': 'model', 'reason': 'not_listed', 'class': 'remote'},

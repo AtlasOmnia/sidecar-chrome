@@ -13,7 +13,7 @@ const here = path.dirname(fileURLToPath(import.meta.url))
 const ACCESS_UI = path.join(here, '..', 'agent-access-ui.js')
 const CONTROL_UI = path.join(here, '..', 'local-control-ui.js')
 const OWA = 'https://outlook.cloud.microsoft'
-const ENDPOINT = 'http://127.0.0.1:18080/v1'
+const ENDPOINT = 'http://127.0.0.1:8080/v1'
 const CLOUD = 'https://api.example.com/v1'
 const DIGEST = 'b'.repeat(64)
 

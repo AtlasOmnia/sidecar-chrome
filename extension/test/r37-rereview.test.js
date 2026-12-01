@@ -14,7 +14,7 @@ const ext = path.resolve(__dirname, '..')
 const load = name => import(pathToFileURL(path.join(ext, name)).href)
 
 const OWA = 'https://outlook.cloud.microsoft'
-const ENDPOINT = 'http://127.0.0.1:18080/v1'
+const ENDPOINT = 'http://127.0.0.1:8080/v1'
 const CLOUD = 'https://api.example.com/v1'
 const OTHER = 'https://other.example.com/v1'
 const route = (key, endpoint, reason) => ({ key, endpoint, ...(reason ? { reason } : {}) })
@@ -88,7 +88,7 @@ test('R37 re-review: the panel port receives the confirmation message and token'
 
 test('R37 re-review: only localhost, 127.0.0.0/8 and ::1 are this computer', async () => {
   const { isLoopbackEndpoint } = await load('src/site-grants.mjs')
-  for (const url of ['http://localhost:8080/v1', 'http://127.0.0.1:18080/v1', 'http://127.9.8.7/v1', 'http://[::1]:9000/v1']) assert.equal(isLoopbackEndpoint(url), true, url)
+  for (const url of ['http://localhost:8080/v1', 'http://127.0.0.1:8080/v1', 'http://127.9.8.7/v1', 'http://[::1]:9000/v1']) assert.equal(isLoopbackEndpoint(url), true, url)
   for (const url of ['http://mail-relay.localhost:8080/v1', 'http://localhost.example.com/v1', 'http://[::ffff:127.0.0.1]/v1', 'http://10.0.0.1/v1']) assert.equal(isLoopbackEndpoint(url), false, url)
 })
 

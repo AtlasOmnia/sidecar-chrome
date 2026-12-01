@@ -161,7 +161,7 @@ const ACCOUNT = /^[A-Za-z0-9._%+'-]{1,64}@[A-Za-z0-9.-]{1,253}\.[A-Za-z]{2,24}$/
 export function normalizeModelEndpoint(input) {
   const text = String(input ?? '').trim()
   let url
-  try { url = new URL(text) } catch { throw new GrantError('A model endpoint is a full URL like http://127.0.0.1:18080/v1.') }
+  try { url = new URL(text) } catch { throw new GrantError('A model endpoint is a full URL like http://127.0.0.1:8080/v1.') }
   if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.search || url.hash || text.includes('?') || text.includes('#')) {
     throw new GrantError('A model endpoint is an http(s) base URL without user name, password, query or fragment.')
   }

@@ -213,7 +213,7 @@
     const local = document.createElement('input')
     local.type = 'checkbox'; local.checked = saved.localModelOnly === true
     const endpoints = document.createElement('textarea')
-    endpoints.rows = 2; endpoints.spellcheck = false; endpoints.value = (saved.allowedModelEndpoints || []).join('\n'); endpoints.placeholder = 'http://127.0.0.1:18080/v1'
+    endpoints.rows = 2; endpoints.spellcheck = false; endpoints.value = (saved.allowedModelEndpoints || []).join('\n'); endpoints.placeholder = 'http://127.0.0.1:8080/v1'
     const save = document.createElement('button')
     save.type = 'button'; save.className = 'secondary-button compact grant-options-save'; save.textContent = 'Save options'
     save.setAttribute('aria-label', `Save lane and mail options for ${origin}`)

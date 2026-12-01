@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Atlas Omnia
-// R29: live findings on x.com/AtlasOmnia with 0.2.3 (cron caller, granted origin):
+// R29: live findings on x.com/example with 0.2.3 (cron caller, granted origin):
 // (1) chrome.findElement {selector, index:N} returned the first usable match for every N;
 // (2) a chrome.click whose page handler navigated the tab in place (X's router: history.pushState)
 //     clicked, then failed target_changed, because the content script re-checked the approved document
@@ -16,12 +16,12 @@ const assert = require('node:assert/strict')
 const { loadRichTextHarness } = require('./fixtures/richtext-dom')
 const { workerFixture } = require('./fixtures/cron-worker')
 
-const PAGE = 'https://x.com/AtlasOmnia'
+const PAGE = 'https://x.com/example'
 const ZERO = () => ({ x: 0, y: 0, width: 0, height: 0, left: 0, top: 0, right: 0, bottom: 0 })
-const SELECTOR = 'article a[href*="/AtlasOmnia/status/"]'
+const SELECTOR = 'article a[href*="/example/status/"]'
 const POSTS = [
   { id: '2124300000000000001', time: 'Pinned', text: ['One user runs ', 'Hermes', ' agents with ', 'Vikunja', ' as their task board ', { img: '🚀' }] },
-  { id: '2124300000000000002', time: '2h', text: ['Sidecar for Chrome ', { a: '@AtlasOmnia' }, ' 0.2.3 is out'] },
+  { id: '2124300000000000002', time: '2h', text: ['Sidecar for Chrome ', { a: '@example' }, ' 0.2.3 is out'] },
   { id: '2124300000000000003', time: '5h', text: ['Cron agents, granted sites only'] },
   { id: '2124300000000000004', time: '1d', text: ['Third-party review notes'] }
 ]
@@ -33,15 +33,15 @@ function timeline(dom, { hidden, navigate }) {
     const article = el('article', { 'data-testid': 'tweet' })
     const card = article.appendChild(el('div', { role: 'link', tabindex: '0' }))
     const header = card.appendChild(el('div', {}))
-    const time = header.appendChild(el('a', { class: 'x-link', href: `/AtlasOmnia/status/${post.id}` }, post.time))
+    const time = header.appendChild(el('a', { class: 'x-link', href: `/example/status/${post.id}` }, post.time))
     const body = card.appendChild(el('div', { 'data-testid': 'tweetText', lang: 'en' }))
     for (const part of post.text) {
       if (typeof part === 'string') body.appendChild(el('span', {}, part))
-      else if (part.a) body.appendChild(el('a', { href: '/AtlasOmnia' }, part.a))
+      else if (part.a) body.appendChild(el('a', { href: '/example' }, part.a))
       else body.appendChild(el('img', { alt: part.img, draggable: 'false' }))
     }
     const group = card.appendChild(el('div', { role: 'group' }))
-    const views = group.appendChild(el('a', { 'aria-label': 'View count', href: `/AtlasOmnia/status/${post.id}/analytics` }, el('span', {}, '126')))
+    const views = group.appendChild(el('a', { 'aria-label': 'View count', href: `/example/status/${post.id}/analytics` }, el('span', {}, '126')))
     for (const a of [time, views, ...body.children.filter(c => c.tagName === 'A')]) {
       a.href = new URL(a.getAttribute('href'), PAGE).href
       a.clicks = 0
@@ -86,7 +86,7 @@ const granted = (tool, extra = {}) => ({ __hermesApprovedDocumentUrl: PAGE, __he
 // ---------------------------------------------------------------- (1) selector + index
 test('R29 findElement {selector, index:N} returns the Nth usable match in document order, skipping the hidden copy', async () => {
   const h = xProfile()
-  const visibleMatches = h.shown.links.filter(a => /\/AtlasOmnia\/status\//.test(a.href))
+  const visibleMatches = h.shown.links.filter(a => /\/example\/status\//.test(a.href))
   const hrefs = []
   for (let index = 0; index < visibleMatches.length; index++) {
     const found = await h.send('chrome.findElement', { selector: SELECTOR, index })
@@ -188,7 +188,7 @@ test('R29 findElement {text} finds post text split across spans, mention links a
   assert.equal(again.selector, found.selector)
   // Whitespace is collapsed and case ignored; <img alt> emoji count as text; a mention <a> joins the sentence.
   assert.match((await h.send('chrome.findElement', { text: '  as   their TASK board 🚀' })).element.text, /task board/)
-  assert.match((await h.send('chrome.findElement', { text: 'Sidecar for Chrome @AtlasOmnia 0.2.3 is out' })).element.text, /0\.2\.3 is out/)
+  assert.match((await h.send('chrome.findElement', { text: 'Sidecar for Chrome @example 0.2.3 is out' })).element.text, /0\.2\.3 is out/)
   // One span alone: the span.
   assert.equal((await h.send('chrome.findElement', { text: 'Vikunja' })).element.tagName, 'span')
   // index picks among the matches in document order.
@@ -227,7 +227,7 @@ test('R29 chrome.dom.snapshot lists visible links (absolute href + text) before 
   assert.equal(snapshot.truncated.htmlTruncated, true)
   const keys = Object.keys(snapshot)
   assert.equal(keys.indexOf('links') >= 0 && keys.indexOf('links') < keys.indexOf('html'), true, keys.join(','))
-  const statusLinks = snapshot.links.filter(link => /\/AtlasOmnia\/status\/\d+$/.test(link.href)).map(link => link.href)
+  const statusLinks = snapshot.links.filter(link => /\/example\/status\/\d+$/.test(link.href)).map(link => link.href)
   assert.deepEqual(statusLinks, POSTS.map(post => `${PAGE}/status/${post.id}`), 'every visible post, pinned first, no hidden duplicates')
   assert.equal(snapshot.links.find(link => link.href.endsWith(`${POSTS[1].id}`)).text, '2h')
   assert.equal(snapshot.links.find(link => link.href.endsWith(`${POSTS[0].id}/analytics`)).label, 'View count')
