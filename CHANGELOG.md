@@ -17,6 +17,9 @@
   required env (`API_SERVER_KEY` is optional), a current description and the still-true known issues; the draft header
   and dated evidence lines are gone, and `sha` stays TODO (the upstream catalog entry pins the published commit). A
   new test keeps the catalog's version, tools and hooks equal to `plugin.yaml` and the registered tools.
+- Release-status prose: `SECURITY.md`, `docs/privacy.md`, `docs/testing.md`, `docs/architecture.md`,
+  `release/README.md` and the release manifest's open items describe the published release (submitted for the Hermes
+  plugin catalog; the catalog entry pins the published commit). `plugin.yaml` says 48 tools (it said 47).
 - Version 0.4.6.1 for the extension and the plugin. Local suites only (macOS); no cross-platform CI, live Chrome or
   real-site run.
 

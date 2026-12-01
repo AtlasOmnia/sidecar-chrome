@@ -1,7 +1,9 @@
 # Security policy
 
 Sidecar for Chrome (a Hermes plugin plus an MV3 Chrome extension) by Atlas Omnia.
-Version 0.1.0 is unreleased; there is no supported release yet.
+Version 0.4.6.1 is published on GitHub (plugin from this repository, extension zip
+and `SHA256SUMS` on Releases); only the latest release is supported. Sidecar is
+submitted for the Hermes plugin catalog; the catalog entry pins the published commit.
 
 ## Reporting a vulnerability
 
@@ -105,9 +107,9 @@ its receipt and what it covered: [docs/testing.md](docs/testing.md#live-acceptan
 - Release origin: the extension ID derives from a public manifest key and
   checksums show integrity, not origin; release signing/attestation is an open
   item. `scripts/release_manifest.py` binds a commit's plugin files and
-  extension zip hash to the test receipts that tested those exact hashes; the
-  catalog's `sha` stays `TODO` until publication, when it becomes the published
-  commit.
+  extension zip hash to the test receipts that tested those exact hashes. The
+  repository's catalog file keeps `sha: TODO`; the entry submitted for the
+  Hermes plugin catalog pins the published commit.
 
 ## Out of scope
 

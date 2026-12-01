@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Atlas Omnia
-# Catalog entry for the Hermes plugin catalog. sha stays TODO here: the upstream catalog entry pins the published
-# commit's full 40-character SHA (the commit recorded in release/MANIFEST.json by scripts/release_manifest.py).
+# Catalog entry submitted for the Hermes plugin catalog. In this repository sha is TODO: the upstream catalog entry
+# pins the published commit's full 40-character SHA (the commit recorded in release/MANIFEST.json by
+# scripts/release_manifest.py).
 name: atlas-sidecar-chrome
 title: "Sidecar for Chrome"
 repo: https://github.com/AtlasOmnia/sidecar-chrome

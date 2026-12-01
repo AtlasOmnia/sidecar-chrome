@@ -11,7 +11,8 @@ working tree):
   scripts/package_extension.py (deterministic), with its SHA-256;
 - for every receipt in scripts/release_receipts.json, how the hashes it recorded compare with these,
   and the ids of the receipts that tested these exact hashes;
-- the catalog's sha (TODO until publication; then it must equal this commit).
+- the catalog's sha (TODO in this repository; the submitted catalog entry pins the published commit, which
+  must equal this commit).
 
 Checksums show integrity, not who built the files: release signing/attestation is a separate open
 item. Stdlib only.
@@ -48,7 +49,8 @@ COMMIT = re.compile(r"[0-9a-f]{40}")
 RECEIPT_ID = re.compile(r"[a-z0-9][a-z0-9.-]{1,62}")
 OPEN_ITEMS = (
     "Release signing/attestation is not performed: checksums show integrity, not origin.",
-    "The catalog sha stays TODO until publication; then it must equal this manifest's commit.",
+    "The repository catalog sha is TODO; the submitted catalog entry pins the published commit, which must equal "
+    "this manifest's commit.",
 )
 
 

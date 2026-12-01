@@ -1,6 +1,6 @@
 # Privacy
 
-Sidecar for Chrome, by Atlas Omnia — 0.1.0 unreleased. Native plugin design: no
+Sidecar for Chrome, by Atlas Omnia — 0.4.6.1, published on GitHub. Native plugin design: no
 Node gateway, native host or Direct API. Updated for security rounds 1 to 4
 ([round 1](SECURITY-DECISIONS-R1.md), [round 2](SECURITY-DECISIONS-R2.md),
 [round 3](SECURITY-DECISIONS-R3.md), [round 4](SECURITY-DECISIONS-R4.md)).

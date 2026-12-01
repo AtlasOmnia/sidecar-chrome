@@ -1,8 +1,8 @@
 # Testing and release packaging
 
-This is an unreleased tree. Unit tests, live browser acceptance, model chat,
-Windows installation and publication are distinct gates; passing one says
-nothing about the others.
+0.4.6.1 is published on GitHub; Sidecar is submitted for the Hermes plugin catalog; the catalog entry pins the published commit. Unit tests, live browser
+acceptance, model chat, Windows installation and publication are distinct gates;
+passing one says nothing about the others.
 
 ## Live acceptance status
 

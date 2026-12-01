@@ -337,6 +337,7 @@ class ManifestMinimum(unittest.TestCase):
         hooks = re.search(r'^provides_hooks: (\[.*\])$', manifest, re.M).group(1)
         self.assertIn(f'provides_hooks: {hooks}', catalog)
         self.assertNotIn('DRAFT', catalog)
+        self.assertIn('%d native Chrome tools' % len(registered), manifest)
 
 
 if __name__ == '__main__':

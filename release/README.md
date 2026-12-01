@@ -30,8 +30,9 @@ Use Python 3.10 or newer, with `git` on `PATH`.
   `pluginTreeSha256`, or the receipt tested this very commit);
   `pluginFilesPartial` names receipts whose recorded per-file hash prefixes all
   match but which recorded no whole-tree hash;
-- `catalog.sha`: `TODO` until publication. At publication it is set to the
-  published commit, which must be this manifest's `commit`.
+- `catalog.sha`: `TODO` in this repository. The entry submitted for the Hermes
+  plugin catalog pins the published commit, which must be this manifest's
+  `commit`.
 
 Everything is computed from the commit's Git objects (`git archive`), not from
 the working tree, so uncommitted changes never enter a manifest.
