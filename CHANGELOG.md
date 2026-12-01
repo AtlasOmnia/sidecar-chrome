@@ -12,6 +12,11 @@
   the "a full URL like ..." message when an endpoint is not a URL.
 - README: describes the published release (plugin from this repository, zip and `SHA256SUMS` on Releases; not in
   the Hermes plugin catalog yet; releases unsigned, without attestations) and a shorter license line.
+- Catalog entry (`catalog/atlas-sidecar-chrome.yaml`) brought in line with 0.4.6.1: version, the 48 tools the plugin
+  registers (including `chrome_ready` and the `chrome_mail_*` tools), hooks `pre_tool_call` and `pre_llm_call`, no
+  required env (`API_SERVER_KEY` is optional), a current description and the still-true known issues; the draft header
+  and dated evidence lines are gone, and `sha` stays TODO (the upstream catalog entry pins the published commit). A
+  new test keeps the catalog's version, tools and hooks equal to `plugin.yaml` and the registered tools.
 - Version 0.4.6.1 for the extension and the plugin. Local suites only (macOS); no cross-platform CI, live Chrome or
   real-site run.
 

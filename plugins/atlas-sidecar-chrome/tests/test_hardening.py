@@ -324,6 +324,20 @@ class ManifestMinimum(unittest.TestCase):
         self.assertEqual(spec, '>=0.23.1')  # first release passing conversation_id to pre_tool_call
         self.assertIn(f'requires_hermes: "{spec}"', catalog)
 
+    def test_catalog_matches_plugin_yaml_and_the_registered_tools(self):
+        # 0.4.6.1: the catalog entry declares the version, tools and hooks the plugin actually has.
+        root = Path(plugin.__file__).parent
+        manifest = (root / 'plugin.yaml').read_text(encoding="utf-8")
+        catalog = (root.parents[1] / 'catalog' / 'atlas-sidecar-chrome.yaml').read_text(encoding="utf-8")
+        version = re.search(r'^version: (\S+)$', manifest, re.M).group(1)
+        self.assertIn(f'version: "{version}"', catalog)
+        registered = [tool['name'] for tool in plugin.TOOLS] + [plugin.cron_support.READY_SCHEMA['name']]
+        self.assertEqual(sorted(re.findall(r'^  - (chrome_\w+)$', manifest, re.M)), sorted(registered))
+        self.assertEqual(sorted(re.findall(r'^    - (chrome_\w+)$', catalog, re.M)), sorted(registered))
+        hooks = re.search(r'^provides_hooks: (\[.*\])$', manifest, re.M).group(1)
+        self.assertIn(f'provides_hooks: {hooks}', catalog)
+        self.assertNotIn('DRAFT', catalog)
+
 
 if __name__ == '__main__':
     unittest.main()
