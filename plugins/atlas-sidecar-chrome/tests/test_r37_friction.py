@@ -73,8 +73,8 @@ class RouteScope(unittest.TestCase):
         by = {r['key']: r for r in locality.resolve_routes(config, default_aux=())['routes']}
         self.assertEqual(by['auxiliary.vision']['endpoint'], ENDPOINT)
         self.assertEqual(by['auxiliary.vision.fallback_chain[0]']['endpoint'], CLOUD)
-        self.assertEqual((by['auxiliary.vision.fallback_chain[1]']['endpoint'], by['auxiliary.vision.fallback_chain[1]']['reason']),
-                         (None, 'unknown_provider'))
+        # openrouter is openrouter.ai with Hermes's registry and unknown without it: never the local endpoint.
+        self.assertNotEqual(by['auxiliary.vision.fallback_chain[1]']['endpoint'], ENDPOINT)
 
     def test_unresolved_routes_say_why(self):
         config = {'model': 'bare-name', 'providers': {'custom:nourl': {'model': 'x'}},

@@ -85,14 +85,16 @@ class Routes(unittest.TestCase):
 
     def test_cloud_auto_unknown_and_malformed_routes_have_no_endpoint(self):
         by = {r['key']: r['endpoint'] for r in locality.resolve_routes(mixed_profile_shaped(), default_aux=())['routes']}
-        self.assertEqual((by['model'], by['auxiliary.vision']), (None, None))
+        # 0.4.6: openai-codex resolves to Hermes's codex endpoint when Hermes's registry is available; never the local one.
+        self.assertNotEqual(by['model'], ENDPOINT)
+        self.assertIsNone(by['auxiliary.vision'])
         aux = mail_profile_shaped()
         aux['auxiliary']['vision'] = {'provider': 'auto', 'base_url': ENDPOINT}
         aux['auxiliary']['mcp'] = {'base_url': 'http://user:pw@127.0.0.1:18080/v1'}
         aux['auxiliary']['monitor'] = {'base_url': 'http://127.0.0.1:18080/v1?key=x'}
-        aux['fallback_providers'] = ['openrouter']
+        aux['fallback_providers'] = ['acme-cloud']
         aux['memory'] = {'provider': 'honcho'}
-        aux['smart_model_routing'] = {'enabled': True, 'cheap_model': {'provider': 'openrouter', 'model': 'x'}}
+        aux['smart_model_routing'] = {'enabled': True, 'cheap_model': {'provider': 'acme-cloud', 'model': 'x'}}
         by = {r['key']: r['endpoint'] for r in locality.resolve_routes(aux, default_aux=())['routes']}
         for key in ('auxiliary.vision', 'auxiliary.mcp', 'auxiliary.monitor', 'fallback_providers[0]', 'memory.provider', 'smart_model_routing.cheap_model'):
             self.assertIsNone(by[key], key)
@@ -129,7 +131,7 @@ class Routes(unittest.TestCase):
             os.utime(home / 'config.yaml', ns=(time.time_ns() + 10**9, time.time_ns() + 10**9))
             second = routes.current()
             self.assertNotEqual(second['hash'], first['hash'])
-            self.assertIsNone(second['routes'][0]['endpoint'], 'mid-session change re-evaluated')
+            self.assertNotEqual(second['routes'][0]['endpoint'], ENDPOINT, 'mid-session change re-evaluated')
             (home / 'config.yaml').unlink()
             self.assertEqual(routes.current()['complete'], False)
 

@@ -51,7 +51,7 @@ class NoExemptions(unittest.TestCase):
             self.assertNotIn('exempt', value)
         _, by = routes_of(pinned(title_generation={'enabled': False, 'provider': 'custom:local', 'model': 'm',
                                                    'fallback_chain': [{'provider': 'openrouter', 'model': 'x'}]}))
-        self.assertEqual(by['auxiliary.title_generation.fallback_chain[0]'], (None, 'unknown_provider'))
+        self.assertNotEqual(by['auxiliary.title_generation.fallback_chain[0]'][0], ENDPOINT)
 
     def test_safety_doc_has_no_exempt_row_and_says_so(self):
         text = SAFETY.read_text(encoding='utf-8')
@@ -75,14 +75,29 @@ class BaseUrlAsHermesUsesIt(unittest.TestCase):
         _, by = routes_of(pinned(compression={'provider': 'custom', 'base_url': ENDPOINT}))
         self.assertEqual(by['auxiliary.compression'], (ENDPOINT, None))
 
-    def test_base_url_with_a_named_oauth_or_virtual_provider_is_refused(self):
-        # Probes F5 / 3b: Hermes ignores base_url for these (anthropic falls back to api.anthropic.com).
-        for provider in ('anthropic', 'openai-codex', 'xai-oauth', 'nous', 'moa', 'openrouter', 'openai', 'llamacpp'):
+    def test_base_url_with_a_named_oauth_or_virtual_provider_is_never_taken_at_face_value(self):
+        # Probes F5 / 3b, revised after the 0.4.6 regression fix: a built-in provider resolves to the endpoint Hermes
+        # calls (test_r37_providers), never to a stale local base_url Hermes ignores.
+        from .test_r37_providers import WITH_PREDICATES
+        expected = {  # provider: (main model with base_url ENDPOINT, aux vision with base_url ENDPOINT)
+            'anthropic': (('https://api.anthropic.com', None), (None, 'conflicting_url')),
+            'openai-codex': ((None, 'conflicting_url'), (None, 'conflicting_url')),
+            'xai-oauth': ((None, 'conflicting_url'), (None, 'conflicting_url')),
+            'nous': ((None, 'dynamic_endpoint'), (None, 'dynamic_endpoint')),
+            'moa': ((None, 'unknown_provider'), (None, 'unknown_provider')),
+            'llamacpp': ((None, 'unknown_provider'), (None, 'unknown_provider')),
+            # Hermes does send these to the base_url: an OpenRouter mirror, and provider: openai on an aux route.
+            'openrouter': ((ENDPOINT, None), (ENDPOINT, None)),
+            'openai': (('https://api.openai.com/v1', None), (ENDPOINT, None)),
+        }
+        for provider, (main, aux) in expected.items():
             config = pinned()
             config['model'] = {'default': 'm', 'provider': provider, 'base_url': ENDPOINT}
-            self.assertEqual(routes_of(config)[1]['model'], (None, 'unknown_provider'), provider)
-            _, by = routes_of(pinned(vision={'provider': provider, 'base_url': ENDPOINT, 'model': 'm'}))
-            self.assertEqual(by['auxiliary.vision'], (None, 'unknown_provider'), provider)
+            value = locality.resolve_routes(config, default_aux=HERMES_AUX_TASKS, providers=WITH_PREDICATES)
+            self.assertEqual({r['key']: (r['endpoint'], r.get('reason')) for r in value['routes']}['model'], main, provider)
+            value = locality.resolve_routes(pinned(vision={'provider': provider, 'base_url': ENDPOINT, 'model': 'm'}),
+                                            default_aux=HERMES_AUX_TASKS, providers=WITH_PREDICATES)
+            self.assertEqual({r['key']: (r['endpoint'], r.get('reason')) for r in value['routes']}['auxiliary.vision'], aux, provider)
 
     def test_a_providers_entry_decides_and_a_different_base_url_conflicts(self):
         config = pinned()
@@ -126,7 +141,7 @@ class RoutesTheFirstCutMissed(unittest.TestCase):
 
     def test_cron_model_provider(self):
         # Probe F6: every unpinned cron run uses cron.model_provider.
-        for provider, expected in (('openrouter', (None, 'unknown_provider')), ('auto', (None, 'auto')),
+        for provider, expected in (('acme-cloud', (None, 'unknown_provider')), ('auto', (None, 'auto')),
                                    ('custom:local', (ENDPOINT, None)), ('cloud', (CLOUD, None))):
             config = pinned()
             config['cron'] = {'model': 'x', 'model_provider': provider}
@@ -151,7 +166,7 @@ class RoutesTheFirstCutMissed(unittest.TestCase):
             config['delegation'] = delegation
             self.assertFalse(passes(config), delegation)
         config = pinned()
-        config['model_aliases'] = {'fast': {'model': 'x', 'provider': 'openrouter'}, 'here': {'model': 'y', 'base_url': ENDPOINT}}
+        config['model_aliases'] = {'fast': {'model': 'x', 'provider': 'acme-cloud'}, 'here': {'model': 'y', 'base_url': ENDPOINT}}
         config['model']['aliases'] = {'flash': 'vendor/flash-model', 'same': 'other-model'}
         by = routes_of(config)[1]
         self.assertEqual(by['model_aliases.fast'], (None, 'unknown_provider'))

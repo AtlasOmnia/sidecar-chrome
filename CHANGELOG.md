@@ -19,10 +19,23 @@ the setting that would allow them.
 - **`base_url` only where Hermes uses it (review).** A route's `base_url` decides its endpoint only for the main model
   without a provider (not on openrouter.ai, anthropic.com or openai.com hosts), `custom`, `ollama`, `vllm`, a
   `providers:` entry (a different `base_url` is `conflicting_url`), an auxiliary route with a literal `api_key`, and
-  delegation. A `base_url` with any other named, OAuth or virtual provider (`anthropic`, `openai-codex`, `xai-oauth`,
-  `nous`, `moa`, ...) is `unknown_provider`; an auxiliary `base_url` without provider or key is `auto`; `provider: main`
-  while `model.provider` is unset, `auto` or `custom` is `main_not_pinned`. Each case cites the Hermes source in
-  `docs/safety.md`, "How Sidecar resolves a route". Stricter than 0.4.5, which let all of these pass.
+  delegation. An auxiliary `base_url` without provider or key is `auto`; `provider: main` while `model.provider` is
+  unset, `auto` or `custom` is `main_not_pinned`. Each case cites the Hermes source in `docs/safety.md`, "How Sidecar
+  resolves a route". Stricter than 0.4.5, which let all of these pass.
+- **Built-in providers resolve to the endpoint Hermes calls (regression fix).** The review build refused every named or
+  OAuth provider as `unknown_provider`, which broke a correctly configured profile whose main model is `openai-codex`
+  with its codex endpoint on the grant's allowlist (0.4.5 accepted it). Sidecar now reads Hermes's own provider
+  registry at runtime (built-in rows, bundled provider profiles, aliases; no endpoint is hard-coded) and applies a
+  `base_url` only where Hermes does: `openai-codex` is `https://chatgpt.com/backend-api/codex` (a different `base_url`
+  is `conflicting_url`); `anthropic` with a stale non-Anthropic `base_url` is `https://api.anthropic.com`, never the
+  stale URL; `openrouter`, `openai`, `deepseek`, `xai`, `gemini` and other fixed-URL API-key providers resolve to their
+  registry endpoint on the main model, auxiliary tasks, fallbacks, cron and MoA slots alike. Providers whose endpoint
+  depends on the account, key, region or request (`nous`, `kimi-coding`, `minimax`, `bedrock`, `vertex`,
+  `azure-foundry`, ...) are refused with the new reason `dynamic_endpoint`; `moa`, third-party provider plugins, unknown
+  names, and every built-in on a profile that installs its own model-provider plugins stay `unknown_provider`; without
+  Hermes's registry such a profile is incomplete (refused). A `providers:` entry's `api`, `url` and `base_url` must
+  agree. Table with Hermes source citations in `docs/safety.md`. Nothing passes that 0.4.5 refused except a built-in
+  route whose real endpoint is on the grant's allowlist.
 - **Fail closed (review).** The route list is incomplete (every page read refused, doctor says why) when Hermes's
   default auxiliary tasks cannot be read, when there are more than 64 routes, or when a route name cannot be reported.
 - **Failing-route diagnostics.** `model_not_allowed` keeps its code and first `routeKey` and adds `routes`: every failing

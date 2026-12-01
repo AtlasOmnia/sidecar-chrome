@@ -841,9 +841,10 @@ What `localModelOnly` does not cover (honest limits):
 - **What the check does not read (0.4.6).** Per-job cron model pins (`hermes cron edit --model/--provider`, a job's own
   `base_url`), a session's `/model` or `/moa` switch (including Hermes's built-in MoA preset and built-in model aliases),
   launch flags (`--provider`, `--model`, `--base-url`, `--api-key`, `--ignore-user-config`), environment variables
-  (`HERMES_INFERENCE_PROVIDER`, `CUSTOM_BASE_URL`, `OPENROUTER_BASE_URL`, `HERMES_MODEL`, `key_env` values) and
-  auxiliary tasks third-party Hermes plugins register. `/sidecar-chrome doctor` prints the same list. A mail profile
-  should not use them.
+  (`HERMES_INFERENCE_PROVIDER`, `CUSTOM_BASE_URL`, `OPENROUTER_BASE_URL`, `OPENAI_BASE_URL`, `HERMES_CODEX_BASE_URL`,
+  `<PROVIDER>_BASE_URL`, `HERMES_MODEL`, `key_env` values), per-credential base URLs stored in Hermes's credential pool
+  (`auth.json`; a pooled row with its own URL wins over the registry one) and auxiliary tasks third-party Hermes plugins
+  register. `/sidecar-chrome doctor` prints the same list. A mail profile should not use them.
 - **Model routes are not the only way content leaves the machine.** A profile with `web`, `terminal`, `file` or
   `vision` toolsets can be talked into sending what it read elsewhere by a prompt injection in a message, and a chat
   with the profile over Telegram, Discord or another messaging platform sends its answers (and so mail summaries) to
@@ -939,10 +940,30 @@ reason. Traced in `hermes-agent` v0.23.5:
   ignores `model.base_url` there (`runtime_provider_custom.py:889`) while an auxiliary task's own `base_url` wins, so a
   `base_url` that differs from the entry is refused (`conflicting_url`). `custom:<name>` without an entry is
   `unknown_provider`.
-- **Any other named, OAuth or virtual provider** (`anthropic`, `openai`, `openai-codex`, `xai-oauth`, `nous`, `moa`,
-  `openrouter`, ...). Hermes picks the provider's own endpoint or ignores the `base_url` (`runtime_provider.py:395`
-  replaces a non-Anthropic `base_url` with `api.anthropic.com`; `moa` resolves before any entry,
-  `runtime_provider.py:1172`): `unknown_provider`, unless a `providers:` entry under that name gives the URL.
+- **A Hermes built-in provider** (0.4.6 regression fix). Sidecar reads Hermes's own provider registry at runtime
+  (`locality.hermes_catalog`): the built-in rows of `hermes_cli/auth.py:244-247` (`PROVIDER_REGISTRY` restricted to
+  `BUILTIN_PROVIDER_IDS`, read raw so no plugin can rewrite them), the bundled provider profiles
+  (`providers/__init__.py:905` `bundled_profiles`), the aliases (`auth.py:1420` `_PROVIDER_ALIASES` and each profile's
+  own), `hermes_constants.py:1437` `OPENROUTER_BASE_URL` and `runtime_provider_custom.py:798` `_DIRECT_API_BASE_URLS`.
+  No endpoint is hard-coded in Sidecar. A `base_url` is applied only where Hermes applies it:
+
+  | Provider (aliases) | Endpoint | `base_url` | Hermes source |
+  |---|---|---|---|
+  | `openai-codex` (`codex`, `chatgpt`) | `https://chatgpt.com/backend-api/codex` | equal to the endpoint: accepted; different: `conflicting_url` (a pooled credential uses `model.base_url`, the stored login does not) | `auth_constants.py:74`, `auth.py:180`, `runtime_provider.py:609` `_pool_entry_mode_and_url`, `auth_codex.py:71,93` |
+  | `xai-oauth`, `qwen-oauth` | `https://api.x.ai/v1`, `https://portal.qwen.ai/v1` | as `openai-codex` (stricter than Hermes, which ignores it) | `auth.py:182-185`, `auth_xai.py:410`, `auth_qwen.py:114`, `runtime_provider.py:950` |
+  | `anthropic` (`claude`, `claude-code`) | `https://api.anthropic.com` | main model: used only when Hermes's `_anthropic_base_url_override_ok` accepts it, else `api.anthropic.com` (a stale local URL is never the endpoint); auxiliary: `_is_anthropic_compatible_host` decides, a rejected one is `conflicting_url` (Hermes builds no client) | `runtime_provider.py:395-409`, `agent/auxiliary_client.py:1052`, `:3002-3040` `_try_anthropic` |
+  | `openrouter` (`or`) | `https://openrouter.ai/api/v1` | main model: a mirror not on openrouter.ai is the endpoint, another openrouter.ai URL is `conflicting_url` (the credential pool keeps its own); auxiliary: the task's `base_url` | `runtime_provider_backends.py:116-143`, `runtime_provider.py:678`, `auxiliary_client.py:2272-2288` |
+  | `openai` | `https://api.openai.com/v1` | main model: ignored; auxiliary: the task's `base_url` | `runtime_provider_custom.py:798-815` `expand_direct_api_alias`, `auxiliary_client.py:6016-6019` |
+  | `api_key` built-ins with a fixed URL (`openai-api`, `deepseek`, `xai`/`grok`, `gemini`/`google`, `huggingface`, `nvidia`, ...) | the registry URL | main model: `model.base_url` is the endpoint; any other route: a different `base_url` is `conflicting_url` (the auxiliary client may rewrite it) | `runtime_provider.py:1076-1090`, `auth.py:2203`, `auxiliary_client.py:5077`, `plugins/model-providers/google/api_key.py:108-111` |
+  | `nous`, `kimi-coding`, `zai`, `minimax`, `minimax-oauth`, `bedrock`, `vertex`, `azure-foundry`, `lmstudio`, `actual`, OpenCode, ... | none | `dynamic_endpoint`: the URL depends on the account, key, region or request, or Hermes rewrites it | `auth.py:2195` `_API_KEY_BASE_URL_RESOLVERS`, `runtime_provider.py:503` `_finalize_base_url`, `providers/base.py:650` `runtime_base_url`, `agent/auxiliary_openai_url.py:30` `_to_openai_base_url` |
+
+  A `providers:` entry under the built-in's own key with a URL replaces the built-in; a tuning-only block (no URL) keeps
+  it (`runtime_provider_custom.py:235` `builtin_named_entries`, `:345`); its `api`, `url` and `base_url` must agree
+  (`:165` `_entry_url`). `moa` is virtual and resolves before any entry (`runtime_provider.py:1174`): `unknown_provider`.
+  A name Hermes has no built-in for (a third-party provider plugin, a typo) is `unknown_provider`, and so is every
+  built-in on a profile that installs its own model-provider plugins (`providers/__init__.py:524,535`: such a plugin can
+  replace a built-in for that profile). Without Hermes's registry (Hermes not importable) a profile that names a
+  built-in provider is incomplete and refused.
 - **Auxiliary task with a `base_url` and no provider.** Hermes uses it only with an `api_key`; without one it uses
   `auto` (`agent/auxiliary_client.py:6033-6042`). Sidecar accepts a literal `api_key` only (a `key_env` or `${VAR}` key is
   not visible): otherwise `auto`.
@@ -957,7 +978,7 @@ reason. Traced in `hermes-agent` v0.23.5:
 When the check refuses, `model_not_allowed` keeps its code and its first `routeKey`, and adds `routes`: every failing
 route (up to 32, never dropped) by key, why it failed (`not_listed`, or why it has no endpoint: `auto`, `bare_model`,
 `no_provider`, `unknown_provider`, `no_url`, `invalid_url`, `external_memory`, `conflicting_url`, `main_not_pinned`,
-`unsupported`) and its class: `local` (an endpoint on this computer: `localhost`, `127.0.0.0/8`, `::1`) or `remote`.
+`unsupported`, `dynamic_endpoint`) and its class: `local` (an endpoint on this computer: `localhost`, `127.0.0.0/8`, `::1`) or `remote`.
 The model never gets a host: internal host names stay out of the conversation. `chrome_mail_ready` reports the same list
 as `modelRoutes`. The hosts go to the person only: `/sidecar-chrome doctor` lists every checked route by name with its
 host or reason, and the side panel lists the refused routes with their full endpoint.

@@ -235,7 +235,7 @@ export function modelRoutesVerdict(models, allowed = []) {
 // 'remote' (0.4.6 review: the class, never the host, is what the model is told). A missing or incomplete route list is
 // one 'model_routes' entry. At most 32 entries; a route is never dropped for its host's spelling.
 export const ROUTE_FAIL_REASONS = Object.freeze(['not_listed', 'unresolved', 'routes_unknown', 'auto', 'bare_model', 'no_provider', 'unknown_provider', 'no_url',
-  'invalid_url', 'external_memory', 'conflicting_url', 'main_not_pinned', 'unsupported'])
+  'invalid_url', 'external_memory', 'conflicting_url', 'main_not_pinned', 'unsupported', 'dynamic_endpoint'])
 export const MAX_FAILING_ROUTES = 32
 // localhost (and *.localhost), 127.0.0.0/8 and ::1: an endpoint on this computer.
 export function isLoopbackEndpoint(endpoint) {

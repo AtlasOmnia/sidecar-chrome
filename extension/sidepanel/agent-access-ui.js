@@ -237,10 +237,11 @@
   // loopback endpoint; any other host first shows a second confirmation naming it (the worker refuses without it). A
   // route without an endpoint can only be fixed in the profile's config.yaml.
   const ROUTE_REASONS = { auto: 'automatic provider selection, which can fall back to other providers', bare_model: 'a model name without a provider',
-    no_provider: 'no provider', unknown_provider: 'a built-in, OAuth or virtual provider, or one not under providers:', no_url: 'a provider without a base URL',
+    no_provider: 'no provider', unknown_provider: 'a virtual or plugin provider, or a name neither Hermes nor providers: knows', no_url: 'a provider without a base URL',
     invalid_url: 'a base URL that is not plain http(s)', external_memory: 'an external memory provider', unresolved: 'not resolvable',
-    routes_unknown: 'the route list is missing or incomplete', conflicting_url: 'a base_url that differs from its providers: entry',
-    main_not_pinned: 'provider: main without a named main provider', unsupported: 'a setting Sidecar cannot resolve' }
+    routes_unknown: 'the route list is missing or incomplete', conflicting_url: 'a base_url Hermes may or may not use for this provider',
+    main_not_pinned: 'provider: main without a named main provider', unsupported: 'a setting Sidecar cannot resolve',
+    dynamic_endpoint: 'a provider whose endpoint depends on the account, region or key' }
   const LIST_SETTLE_MS = 500
   const reasonText = reason => (Object.hasOwn(ROUTE_REASONS, reason) ? ROUTE_REASONS[reason] : 'not resolvable')
   function issueView(card, origin) {

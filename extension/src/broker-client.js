@@ -223,7 +223,7 @@ export function brokerError(error) {
   return result
 }
 const ROUTE_REASONS = ['not_listed', 'unresolved', 'routes_unknown', 'auto', 'bare_model', 'no_provider', 'unknown_provider', 'no_url', 'invalid_url', 'external_memory',
-  'conflicting_url', 'main_not_pinned', 'unsupported']
+  'conflicting_url', 'main_not_pinned', 'unsupported', 'dynamic_endpoint']
 export function createBrokerClient({ chrome, dispatch, onDisconnect = () => {}, WebSocket: Socket = globalThis.WebSocket,
   timers = globalThis, now = () => Date.now(), getLinks = () => [], onLinkRequest = (_request, reply) => reply(false),
   onUploadFolders = () => {}, onReadiness = async () => null }) {
