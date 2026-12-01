@@ -7,8 +7,8 @@
 - Real-site examples replaced with neutral ones: the x.com profile, post id and `/<profile>/status/` selectors in the
   R28/R29/R22 tests and the CHANGELOG now use `x.com/example`, `/example/status/` and a made-up post id; the subreddit
   in the R22 navigation test is `r/example`.
-- The example local model endpoint is `http://127.0.0.1:8080/v1` (was port 18080; a second local endpoint in tests is
-  port 8081), in tests and in the two shipped example strings: the allowed-endpoints placeholder in the side panel and
+- The example local model endpoint is `http://127.0.0.1:8080/v1` (it used a five-digit port before; a second local endpoint
+  in tests is port 8081), in tests and in the two shipped example strings: the allowed-endpoints placeholder in the side panel and
   the "a full URL like ..." message when an endpoint is not a URL.
 - README: describes the published release (plugin from this repository, zip and `SHA256SUMS` on Releases; not in
   the Hermes plugin catalog yet; releases unsigned, without attestations) and a shorter license line.

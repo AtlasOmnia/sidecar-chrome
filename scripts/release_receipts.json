@@ -697,6 +697,21 @@
         "pluginTreeSha256": "dfc529f068cb2a0ad136b7c0b32af7d8ce71c0fd080619f4c7a41f686a926d83",
         "receiptSha256": "c031e225f09dbb9bb8cbbab4f512f969122bd7d1b3ff16d55fefbf2a877b6317"
       }
+    },
+    {
+      "id": "macos-0.4.6.1-r38-local-suites",
+      "date": "2026-12-01",
+      "platform": "macOS arm64 local Python 3.11/3.13 and Node suites; no Linux or Windows run.",
+      "result": "LOCAL SUITES PASS on a git-archive export of the code commit (0.4.6.1: docs, tests and example text only): Python 3.11 and 3.13 each 522 passed, 23 skipped, 227 subtests passed; extension 1069/1069; side panel 58/58; vendor pins 3/3. The new catalog test failed first on the 0.1.0 draft catalog. Differential test against Hermes not re-run (resolver unchanged).",
+      "scope": "Neutral examples (x.com/example, /example/status/, r/example, example endpoint port 8080/8081 including the side panel placeholder and the endpoint message), README/SECURITY/privacy/testing/architecture release-status prose, catalog entry matching the plugin (version, 48 tools, hooks), plugin.yaml tool count. No behavior change. NOT cross-platform CI, NOT a live Chrome or real-site run, NOT a security review or release. Evidence: docs/0.4.6.1-local-verification.md. No push, tag or install.",
+      "tested": {
+        "commit": "7dfff7114f192b733ee604671a583282a0da0d84",
+        "gitTree": "d398df62b0de739ec93eec4a3279215f569ef116",
+        "source": "Git-object export of the code commit and deterministic release packager (two builds, identical bytes). Final registration changes the verification note and receipt metadata only.",
+        "extensionZipSha256": "13ed35f2fac122412800830555eccdb0712e53135659ce630695d47822a94283",
+        "pluginTreeSha256": "1b2486b94c10710798bdb59f6d4b227c5f6a7272ba632ddc3d86ad622416a9c4",
+        "receiptSha256": "7fbb77639ae01e0edbe152f93ac633a168aa14ab04899799c727c1a768d16be4"
+      }
     }
   ]
 }
