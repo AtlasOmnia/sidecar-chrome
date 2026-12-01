@@ -36,21 +36,42 @@ the setting that would allow them.
   Hermes's registry such a profile is incomplete (refused). A `providers:` entry's `api`, `url` and `base_url` must
   agree. Table with Hermes source citations in `docs/safety.md`. Nothing passes that 0.4.5 refused except a built-in
   route whose real endpoint is on the grant's allowlist.
+- **Only what Sidecar can be certain of (re-review).** Two re-reviews found the regression fix resolving routes Hermes
+  sends elsewhere: a built-in alias with a `base_url` (`grok`, `claude`, `or`, ...), an alias or `openai` shadowed by a
+  custom entry matched by display `name:` or the legacy `custom_providers:` list, a disabled entry masking or masked, a
+  `providers:` entry under `openrouter`, `nous`, `openai-codex` or `xai-oauth` that Hermes's auxiliary path ignores, and
+  `custom:<builtin>` / `custom:local`. Sidecar no longer mirrors Hermes rule by rule; it accepts only what it can be
+  certain of and refuses the rest with a reason and a fix: a built-in only under its canonical id (an alias or another
+  spelling is `provider_alias`, and doctor names the id to use); custom entries looked up the way Hermes does (key,
+  display name, legacy list, `custom:` forms), where any entry that answers to a built-in name other than the exact-key
+  override Hermes honours on that route is `conflicting_provider`, a disabled one is `disabled_provider`, and entries
+  that disagree are `conflicting_url`; fallbacks, cron, delegation, MoA and model aliases accept a built-in only at its
+  registry URL; `model.aliases` mappings are checked; without Hermes's registry only `custom`, `ollama` and `vllm` with
+  a `base_url` resolve. Plugin manifests are parsed as YAML (an unreadable one counts as a provider plugin) and a
+  manifest edited in place is noticed. A differential test runs Hermes's own `resolve_runtime_provider()` and
+  `resolve_provider_client()` on a 900-case corpus (fake keys, sockets blocked, scratch home) and requires every route
+  Sidecar resolves to go to the same host in Hermes. The traced Hermes version (0.23.5) is stated; doctor warns on
+  another. Still supported: a main model on `openai-codex` with its codex endpoint allowed and every other route on
+  `custom` with a local `base_url`. Stricter than the review build everywhere; the only route that passes and 0.4.5
+  refused remains a built-in under its canonical id whose real endpoint is on the grant's allowlist.
 - **Fail closed (review).** The route list is incomplete (every page read refused, doctor says why) when Hermes's
   default auxiliary tasks cannot be read, when there are more than 64 routes, or when a route name cannot be reported.
 - **Failing-route diagnostics.** `model_not_allowed` keeps its code and first `routeKey` and adds `routes`: every failing
   route (up to 32, never dropped) by key, reason (`not_listed`, `auto`, `bare_model`, `no_provider`, `unknown_provider`,
-  `no_url`, `invalid_url`, `external_memory`, `conflicting_url`, `main_not_pinned`, `unsupported`, `unresolved`,
-  `routes_unknown`) and class (`local` = this computer, `remote`). The model never gets a host (review); `chrome_mail_ready`
+  `no_url`, `invalid_url`, `external_memory`, `conflicting_url`, `main_not_pinned`, `unsupported`, `dynamic_endpoint`,
+  `provider_alias`, `conflicting_provider`, `disabled_provider`, `unresolved`, `routes_unknown`) and class (`local` = this computer, `remote`). The model never gets a host (review); `chrome_mail_ready`
   returns the same list (`modelRoutes`). `/sidecar-chrome doctor` lists every checked route by name with its host or
   reason and what the check does not read (per-job cron pins, `/model` and `/moa` switches, launch flags, environment
   variables).
 - **Allow <host> (<endpoint>) for <site>.** Under a local-model-only grant the panel lists the refused routes of the
   profile's last refusal (memory only, 10 minutes, with its time) in their own box, outside the lane and mail options,
   which no longer open themselves. Each refused endpoint has its own row and button naming the exact host and endpoint,
-  keyed by endpoint, ignoring presses for 500 ms after the list changes. It needs the same trusted press and click as
-  Save options, and a host outside this computer needs a second trusted confirmation that names it and says mail
-  content will be sent there (the worker refuses without it). The worker adds only an endpoint a refused route of that
+  keyed by endpoint, ignoring presses for 500 ms after any layout change on the page (re-review: page-wide, and a
+  repeated identical refusal only updates its time). It needs the same trusted press and click as Save options, and a
+  host outside this computer needs a second trusted confirmation that names it and says mail content will be sent
+  there: the worker issues a one-time token bound to profile, site and endpoint (two minutes, once) and adds the
+  endpoint only with that token and host back; the confirmation ignores presses for its own 500 ms. Only `localhost`,
+  `127.0.0.0/8` and `::1` count as this computer (not `*.localhost`). The worker adds only an endpoint a refused route of that
   profile used on a page the grant covers, revokes issued authorizations like any options change, and logs the
   protected decision `model endpoint allowed` with the endpoint's host. The record is dropped when a check passes on a
   page the same grant covers, on unlink, unpairing, grant removal or options change, and on broker disconnect. Routes
@@ -81,8 +102,13 @@ the setting that would allow them.
   security reviews' probes; on the first 0.4.6 cut they failed 18 of 18 (plugin), 7 of 8 (extension; the passing one
   checks that lane refusals keep their page origin) and 6 of 6 (side panel). First-cut R37 tests whose behaviour the
   review changed were updated (no exemption, route `class` instead of `host`, the remote-host confirmation, the
-  `side_question` route in fixtures). Local suites only (macOS); no cross-platform CI and no live Chrome or real-site
-  run for this candidate.
+  `side_question` route in fixtures). Re-review fixes: new `test_r37_certain.py`, `test_r37_differential.py`
+  (plugin), `r37-rereview.test.js` (extension) and `access-ui-rereview.test.mjs` (side panel); on the regression-fix
+  build (`9a1a239`) the differential found 231 routes where Sidecar named an endpoint Hermes does not use, and the new
+  tests failed 18 (plugin, with Hermes importable), 5 of 5 (extension) and 4 of 4 (side panel). Tests whose behaviour
+  the re-review changed were updated (`custom:gpu-box` instead of `custom:local`, the one-time confirmation token). The
+  Windows-only `ScriptFix` failure was a test fixture pointing at a Hermes home that did not exist; the test now
+  creates one. Local suites only (macOS); no cross-platform CI and no live Chrome or real-site run for this candidate.
 
 ## Extension 0.4.5, plugin 0.4.5 — direct background Outlook attachments (R36 final)
 

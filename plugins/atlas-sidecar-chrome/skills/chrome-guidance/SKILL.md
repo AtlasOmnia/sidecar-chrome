@@ -31,7 +31,10 @@ typing and keys answer `lane_refused`; never look for a way around it.
 Every refusal carries `error.fix` (`fixId` and `text`, 0.4.6): tell the person that sentence, which names the exact
 Sidecar setting or command; never try to work around it. `model_not_allowed` also lists the failing `routes` (key,
 reason, and whether the endpoint is on this computer). Never ask the person to just allow an endpoint: they must first
-check, in `/sidecar-chrome doctor` or the panel, that each listed host is where mail content may go.
+check, in `/sidecar-chrome doctor` or the panel, that each listed host is where mail content may go. Only a route with
+a resolved endpoint (`not_listed`) can be allowed in the panel; any other reason (`provider_alias`,
+`conflicting_provider`, `disabled_provider`, `dynamic_endpoint`, `auto` and the rest) is fixed in the profile's
+config.yaml, and doctor names the fix (for an alias, the canonical provider name).
 
 ## Cron jobs and scripts (0.3.0)
 

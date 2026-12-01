@@ -29,12 +29,16 @@ FIXES = {
     'run_attended': 'Run this from an attended chat; unattended runs cannot do it.',
     'allow_model_endpoint': ("Ask the person to check, in /sidecar-chrome doctor or the Sidecar panel, that each refused route's "
                              'host is where mail and page content from {site} may go; only then can they allow that endpoint '
-                             'in ' + OPTIONS + " (a host outside this computer needs a second confirmation). Otherwise point "
-                             "the route at an allowed endpoint in this profile's config.yaml."),
-    'pin_model_route': ("Pin each listed route in this profile's config.yaml to an endpoint the site grant allows: provider: "
-                        'custom with that base_url, or provider: custom:<name> with a providers: entry (the main model\'s own '
-                        'setting). Automatic provider selection, provider: main without a named main provider, and '
-                        'built-in or OAuth providers are never allowed. /sidecar-chrome doctor lists the routes.'),
+                             'in ' + OPTIONS + " (a host outside this computer needs a second confirmation). A route "
+                             'without an endpoint (an alias, a disabled or conflicting provider entry, automatic selection) '
+                             "is fixed in this profile's config.yaml as doctor says; any route can also be pointed at an "
+                             'allowed endpoint there.'),
+    'pin_model_route': ("Fix each listed route in this profile's config.yaml so Sidecar can tell where it goes: provider: "
+                        'custom with a base_url, provider: custom:<name> with one providers: entry, or a built-in provider '
+                        'under its canonical name (for example openai-codex or anthropic) whose endpoint the site grant '
+                        'lists. Aliases, automatic provider selection, provider: main without a named main provider, '
+                        'disabled or conflicting provider entries, and providers whose endpoint depends on the account are '
+                        'refused. /sidecar-chrome doctor lists each route and its fix.'),
     'use_mail_tools': ('Use the chrome_mail_* tools here, or set the lane to Full in ' + OPTIONS + '.'),
     'sign_in_expected_account': ("Sign in to the expected account in that Chrome, or change 'Expected account' in " + OPTIONS + '.'),
     'check_account': ("Call chrome_mail_ready first; if the account stays unknown, check 'Expected account' in " + OPTIONS + '.'),

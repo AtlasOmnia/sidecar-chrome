@@ -13,6 +13,7 @@ import unittest
 
 from .helpers import plugin
 from . import test_plugin as plugin_tests
+from .provider_fixture import CATALOG, resolve_routes
 from sidecar_chrome_test_plugin import broker as broker_module
 from sidecar_chrome_test_plugin import locality, refusal_fixes
 
@@ -38,12 +39,12 @@ CONTENT_ROUTES = ('compression', 'session_search', 'title_generation', 'vision',
 
 def pinned(**aux_overrides):
     """A local-model profile whose every route (main, delegation, every Hermes aux task) is pinned to ENDPOINT."""
-    local = {'provider': 'custom:local', 'model': 'local/model', 'base_url': ENDPOINT}
+    local = {'provider': 'custom:gpu-box', 'model': 'local/model', 'base_url': ENDPOINT}
     aux = {task: dict(local) for task in HERMES_AUX_TASKS + LEFTOVER_AUX_TASKS + ('side_question',)}
     aux.update(aux_overrides)
-    return {'model': {'default': 'local/model', 'provider': 'custom:local', 'base_url': ENDPOINT},
-            'providers': {'custom:local': {'api': ENDPOINT}, 'custom:cloud': {'api': CLOUD}},
-            'auxiliary': aux, 'delegation': {'provider': 'custom:local'}}
+    return {'model': {'default': 'local/model', 'provider': 'custom:gpu-box', 'base_url': ENDPOINT},
+            'providers': {'custom:gpu-box': {'api': ENDPOINT}, 'custom:cloud': {'api': CLOUD}},
+            'auxiliary': aux, 'delegation': {'provider': 'custom:gpu-box'}}
 
 
 def run_node(script, *args):
@@ -61,7 +62,7 @@ def failing(routes, allowed):
 
 class RouteScope(unittest.TestCase):
     def test_every_auxiliary_task_hermes_defines_is_checked_and_auto_has_a_reason(self):
-        value = locality.resolve_routes({'model': {'provider': 'custom:local', 'base_url': ENDPOINT}}, default_aux=HERMES_AUX_TASKS)
+        value = resolve_routes({'model': {'provider': 'custom:gpu-box', 'base_url': ENDPOINT}}, default_aux=HERMES_AUX_TASKS)
         by = {r['key']: r for r in value['routes']}
         for task in HERMES_AUX_TASKS:
             self.assertIsNone(by['auxiliary.' + task]['endpoint'], task)
@@ -69,8 +70,8 @@ class RouteScope(unittest.TestCase):
         self.assertNotIn('exempt', value, '0.4.6 review: there are no exempt routes')
 
     def test_an_auxiliary_tasks_own_fallback_chain_is_checked(self):
-        config = pinned(vision={'provider': 'custom:local', 'fallback_chain': [{'provider': 'custom:cloud'}, {'provider': 'openrouter'}]})
-        by = {r['key']: r for r in locality.resolve_routes(config, default_aux=())['routes']}
+        config = pinned(vision={'provider': 'custom:gpu-box', 'fallback_chain': [{'provider': 'custom:cloud'}, {'provider': 'openrouter'}]})
+        by = {r['key']: r for r in resolve_routes(config, default_aux=())['routes']}
         self.assertEqual(by['auxiliary.vision']['endpoint'], ENDPOINT)
         self.assertEqual(by['auxiliary.vision.fallback_chain[0]']['endpoint'], CLOUD)
         # openrouter is openrouter.ai with Hermes's registry and unknown without it: never the local endpoint.
@@ -81,14 +82,14 @@ class RouteScope(unittest.TestCase):
                   'auxiliary': {'vision': {'provider': 'auto', 'base_url': ENDPOINT}, 'mcp': {'base_url': 'http://u:p@127.0.0.1/v1'},
                                 'approval': {'provider': 'nowhere'}, 'curator': {'provider': 'custom:nourl'}, 'monitor': {'model': 'x'}},
                   'memory': {'provider': 'honcho'}}
-        by = {r['key']: r for r in locality.resolve_routes(config, default_aux=())['routes']}
+        by = {r['key']: r for r in resolve_routes(config, default_aux=())['routes']}
         expected = {'model': 'bare_model', 'auxiliary.vision': 'auto', 'auxiliary.mcp': 'invalid_url', 'auxiliary.approval': 'unknown_provider',
                     'auxiliary.curator': 'no_url', 'auxiliary.monitor': 'auto', 'memory.provider': 'external_memory'}
         self.assertEqual({key: by[key]['reason'] for key in expected}, expected)
         for route in by.values():
             self.assertIn(route['reason'], locality.REASONS)
             self.assertIn(route['reason'], locality.REASON_TEXT)
-        self.assertNotIn('reason', locality.resolve_routes(pinned(), default_aux=())['routes'][0], 'resolved routes have no reason')
+        self.assertNotIn('reason', resolve_routes(pinned(), default_aux=())['routes'][0], 'resolved routes have no reason')
 
     def test_frame_value_carries_only_known_reasons_of_unresolved_routes(self):
         value = locality.frame_value({'complete': True, 'routes': [
@@ -101,7 +102,7 @@ class RouteScope(unittest.TestCase):
     def test_doctor_lists_each_route_by_name_with_its_host_or_reason(self):
         config = pinned(compression={'provider': 'auto'}, title_generation={'enabled': False})
         config['model'] = {'provider': 'custom:cloud'}
-        text = locality.doctor_text(dict(locality.resolve_routes(config, default_aux=HERMES_AUX_TASKS), complete=True))
+        text = locality.doctor_text(dict(resolve_routes(config, default_aux=HERMES_AUX_TASKS), complete=True))
         self.assertIn('auxiliary.compression: no endpoint (automatic provider selection', text)
         self.assertIn('model: api.example.com', text)
         self.assertIn('auxiliary.vision: 127.0.0.1:18080', text)
@@ -131,17 +132,17 @@ class RouteScope(unittest.TestCase):
 class SecurityRegression(unittest.TestCase):
     def test_a_content_receiving_aux_route_on_a_disallowed_endpoint_still_fails_the_check(self):
         for task in CONTENT_ROUTES:
-            routes = locality.resolve_routes(pinned(**{task: {'provider': 'custom:cloud'}}), default_aux=HERMES_AUX_TASKS)
+            routes = resolve_routes(pinned(**{task: {'provider': 'custom:cloud'}}), default_aux=HERMES_AUX_TASKS)
             got = failing(routes, [ENDPOINT])
             self.assertEqual(got, [{'key': 'auxiliary.' + task, 'endpoint': CLOUD, 'host': 'api.example.com', 'reason': 'not_listed',
                                     'class': 'remote'}], task)
-        routes = locality.resolve_routes(pinned(), default_aux=HERMES_AUX_TASKS)
+        routes = resolve_routes(pinned(), default_aux=HERMES_AUX_TASKS)
         self.assertEqual(failing(routes, [ENDPOINT]), [])
 
     def test_failing_list_names_every_route_with_host_and_reason(self):
         config = pinned(compression={'provider': 'auto'}, vision={'provider': 'auto'})
         config['model'] = {'provider': 'custom:cloud'}
-        got = failing(locality.resolve_routes(config, default_aux=()), [ENDPOINT])
+        got = failing(resolve_routes(config, default_aux=()), [ENDPOINT])
         self.assertEqual(got, [{'key': 'model', 'endpoint': CLOUD, 'host': 'api.example.com', 'reason': 'not_listed', 'class': 'remote'},
                                {'key': 'auxiliary.compression', 'endpoint': None, 'host': None, 'reason': 'auto', 'class': None},
                                {'key': 'auxiliary.vision', 'endpoint': None, 'host': None, 'reason': 'auto', 'class': None}])

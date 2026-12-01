@@ -123,7 +123,9 @@ test('R37 review: a remote endpoint needs a second confirmation naming its host;
   await assert.rejects(allow(w.f, CLOUD, { confirmHost: 'other.example.com' }), { code: 'LOCAL_ENDPOINT_CONFIRM_REQUIRED' })
   assert.deepEqual(w.f.stored.sidecarAgentAccess.profiles.moderation.grantOptions[OWA].allowedModelEndpoints, [ENDPOINT])
   assert.deepEqual(await allow(w.f, OTHER_LOCAL), { action: 'grant-allow-endpoint', profile: 'moderation', origin: OWA, endpoint: OTHER_LOCAL, host: '127.0.0.1:11434' })
-  assert.deepEqual(await allow(w.f, CLOUD, { confirmHost: 'api.example.com' }), { action: 'grant-allow-endpoint', profile: 'moderation', origin: OWA, endpoint: CLOUD, host: 'api.example.com' })
+  // Re-review N8: the confirmation carries the one-time token the worker issued with its challenge.
+  const { confirmToken } = await allow(w.f, CLOUD).catch(error => error)
+  assert.deepEqual(await allow(w.f, CLOUD, { confirmHost: 'api.example.com', confirmToken }), { action: 'grant-allow-endpoint', profile: 'moderation', origin: OWA, endpoint: CLOUD, host: 'api.example.com' })
   assert.deepEqual(w.f.stored.sidecarAgentAccess.profiles.moderation.grantOptions[OWA].allowedModelEndpoints, [ENDPOINT, OTHER_LOCAL, CLOUD])
   const entries = w.f.gate.view().log.filter(entry => entry.decision === 'model endpoint allowed')
   assert.deepEqual(entries.map(entry => [entry.site, entry.endpointHost]), [[OWA, '127.0.0.1:11434'], [OWA, 'api.example.com']])

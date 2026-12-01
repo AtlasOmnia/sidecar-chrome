@@ -62,6 +62,13 @@ export const DOWNLOAD_TOOLS = Object.freeze(['chrome.downloads.list', 'chrome.do
 // as having read "[unknown]"; if a write fails, that session fails closed the same way (in-memory copy kept).
 export const DATA_FLOW_KEY = 'sidecarDataFlow'
 export const DATA_FLOW_TTL_MS = 24 * 3600 * 1000
+// Re-review N8: the second-confirmation challenge for a remote model endpoint goes to the trusted panel only.
+function endpointChallenge(error) {
+  if (error?.code !== 'LOCAL_ENDPOINT_CONFIRM_REQUIRED' || typeof error.confirmToken !== 'string') return {}
+  const { profile, origin, endpoint, host, confirmToken } = error
+  return { profile, origin, endpoint, host, confirmToken }
+}
+
 export function createDataFlowGuard(chrome, { now = () => Date.now(), ttlMs = DATA_FLOW_TTL_MS, maxSessions = 500, maxOrigins = 64 } = {}) {
   const area = chrome.storage?.session
   const sessions = new Map()
@@ -599,7 +606,7 @@ export function createLocalActionGate(chrome, { timeoutMs = 60000, access = crea
           : message?.type === 'mode' ? setMode(message.mode, port.sender, message.confirmed === true, active).then(() => { if (active()) port.postMessage({ type: 'local-mode-result', mode }) })
           : message?.type === 'access' ? changeAccess(message, port.sender, active).then(result => { if (active()) port.postMessage({ type: 'local-access-result', ...result }) })
             : ready.then(() => { if (active()) publish() })
-        task.catch(error => { try { port.postMessage({ type: 'local-control-error', code: error.code || 'LOCAL_CONTROL_ERROR', ...(message?.type === 'access' ? { scope: 'access', message: /^LOCAL_(GRANT|ACCESS)_/.test(error.code || '') ? error.message : undefined } : {}) }) } catch {} })
+        task.catch(error => { try { port.postMessage({ type: 'local-control-error', code: error.code || 'LOCAL_CONTROL_ERROR', ...(message?.type === 'access' ? { scope: 'access', message: /^LOCAL_(GRANT|ACCESS|ENDPOINT)_/.test(error.code || '') ? error.message : undefined, ...endpointChallenge(error) } : {}) }) } catch {} })
       })
       return ready.then(publish)
     }).catch(() => { port.disconnect() })

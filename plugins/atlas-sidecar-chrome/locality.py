@@ -21,13 +21,18 @@ Sidecar resolves a route", cites the Hermes source for each case): the main mode
 cloud host Hermes does not bypass), ``custom``, an entry under ``providers:`` (whose URL must match), the local-server
 aliases ``ollama`` / ``vllm``, an auxiliary route with a literal ``api_key``, and delegation.
 
-0.4.6 (regression fix): a built-in named or OAuth provider (``openai-codex``, ``anthropic``, ``openrouter``, ``openai``,
-``deepseek``, ``xai``, ``gemini`` ...) resolves to the endpoint Hermes itself calls for it, read from Hermes's own provider
-registry at runtime (``hermes_catalog``), with ``base_url`` applied only where Hermes applies it (``_Resolver.builtin``).
-Providers whose endpoint depends on the account, region, key or request (``nous``, ``kimi-coding``, ``minimax-oauth``,
-``bedrock``, ``vertex``, ``azure-foundry`` ...) are ``dynamic_endpoint``; virtual providers (``moa``), third-party
-provider plugins and unknown names are ``unknown_provider``. Without Hermes's registry a profile that names a built-in
-provider is incomplete (refused).
+0.4.6 (re-review): Sidecar accepts a route only when it is certain where Hermes sends it, and refuses everything
+ambiguous with a reason (docs/safety.md, "How Sidecar resolves a route"). A built-in provider is accepted only under its
+canonical registry id, read from Hermes's own registry at runtime (``hermes_catalog``); an alias is ``provider_alias``.
+Custom entries are looked up the way Hermes looks them up (``providers:`` by key and display ``name:``, the legacy
+``custom_providers:`` list, ``custom:`` forms): one that matches a built-in name other than the exact-key override Hermes
+honours on that route is ``conflicting_provider``; a disabled one is ``disabled_provider``; entries that disagree are
+``conflicting_url``. Providers whose endpoint depends on the account, region, key or request (``nous``, ``kimi-coding``,
+``minimax-oauth``, ``bedrock``, ``vertex``, ``azure-foundry`` ...) are ``dynamic_endpoint``; virtual providers (``moa``),
+third-party provider plugins and unknown names are ``unknown_provider``. Without Hermes's registry only ``custom``,
+``ollama`` and ``vllm`` with a ``base_url`` resolve; any other name makes the list incomplete (refused).
+These rules were traced in Hermes ``TRACED_HERMES_VERSIONS`` and are checked against Hermes's own resolvers by
+tests/test_r37_differential.py; doctor warns when the running Hermes is another version.
 
 The list is complete (``complete: True``) only when Hermes's default auxiliary tasks were read and no route was dropped
 (``MAX_ROUTES``, a key Sidecar cannot name); otherwise every page read is refused (``routes_unknown``).
@@ -52,7 +57,8 @@ _KEY_RE = re.compile(r'^[A-Za-z0-9_.:\[\]-]{1,80}$')
 _AUTO = {'', 'auto'}
 # 0.4.6: why a route has no endpoint (diagnostics only: the extension refuses every one of them alike).
 REASONS = ('auto', 'bare_model', 'no_provider', 'unknown_provider', 'no_url', 'invalid_url', 'external_memory',
-           'conflicting_url', 'main_not_pinned', 'unsupported', 'dynamic_endpoint')
+           'conflicting_url', 'main_not_pinned', 'unsupported', 'dynamic_endpoint', 'provider_alias',
+           'conflicting_provider', 'disabled_provider')
 REASON_TEXT = {
     'auto': 'automatic provider selection, which can fall back to other providers',
     'bare_model': 'a model name without a provider or base URL',
@@ -62,13 +68,20 @@ REASON_TEXT = {
     'no_url': 'a provider without a base URL',
     'invalid_url': 'a base URL that is not plain http(s) (user info, query or fragment)',
     'external_memory': 'an external memory provider (its destination is unknown)',
-    'conflicting_url': ('a base_url Hermes may or may not use for this provider (it differs from the providers: entry '
-                        'or from the provider\'s own endpoint)'),
+    'conflicting_url': ('a base_url Hermes may or may not use for this provider, or custom entries for this name that '
+                        'disagree (set one base_url, or remove the base_url that differs from the provider\'s own endpoint)'),
     'main_not_pinned': 'provider: main while the main model names no providers: entry (Hermes can fall back to cloud keys)',
     'unsupported': 'a setting Sidecar cannot resolve to one endpoint',
     'dynamic_endpoint': ('a provider whose endpoint depends on the account, region, key or request (pin the route to a '
                          'providers: entry with a fixed base_url instead)'),
+    'provider_alias': 'a provider alias Hermes may route elsewhere (use the canonical provider name)',
+    'conflicting_provider': ('a custom entry (providers: key or name:, or custom_providers:) that matches a built-in '
+                             'provider name, which Hermes uses on some paths and not on others (rename the entry or pin '
+                             'the route to custom:<entry>)'),
+    'disabled_provider': 'a providers: entry for this name has enabled: false (remove it or enable it)',
 }
+# Hermes versions whose provider resolution these rules were traced in (and the differential test ran against).
+TRACED_HERMES_VERSIONS = ('0.23.5',)
 # Why a route list is incomplete (complete: False); every page read is refused until it is fixed.
 INCOMPLETE_TEXT = {
     'unreadable': 'config.yaml is unreadable',
@@ -149,12 +162,12 @@ def endpoint_host(endpoint):
 
 
 def is_loopback(endpoint):
-    """True for an endpoint on this computer: localhost (and *.localhost), 127.0.0.0/8 or ::1."""
+    """True for an endpoint on this computer: localhost, 127.0.0.0/8 or ::1 (re-review N8: not *.localhost)."""
     try:
         host = (urlsplit(endpoint).hostname or '').lower()
     except (ValueError, AttributeError):
         return False
-    if host == 'localhost' or host.endswith('.localhost'):
+    if host == 'localhost':
         return True
     try:
         return ipaddress.ip_address(host).is_loopback
@@ -185,15 +198,21 @@ class Catalog:
     """Hermes's built-in providers as ``{canonical id: (kind, endpoint or None)}`` plus aliases, and Hermes's own
     Anthropic base-URL predicates (None: unknown, then a non-default Anthropic base_url is refused)."""
 
-    def __init__(self, providers, aliases=None, anthropic_main_ok=None, anthropic_aux_ok=None):
+    def __init__(self, providers, aliases=None, anthropic_main_ok=None, anthropic_aux_ok=None, other_names=()):
         self.providers = {}
         for name, value in dict(providers or {}).items():
             kind, url = value
             self.providers[str(name).strip().lower()] = (kind if kind in KINDS else 'dynamic',
                                                          normalize_endpoint(url) if url else None)
         self.aliases = {str(k).strip().lower(): str(v).strip().lower() for k, v in dict(aliases or {}).items()}
+        # Other names Hermes maps to a provider (local-server aliases such as ``local`` or ``llamacpp`` -> custom).
+        self.other_names = frozenset(str(n).strip().lower() for n in other_names or ()) - set(self.providers)
         self.anthropic_main_ok = anthropic_main_ok
         self.anthropic_aux_ok = anthropic_aux_ok
+
+    def is_hermes_name(self, name):
+        """Any name Hermes resolves as a provider (id, alias or other mapped name)."""
+        return name in self.providers or name in self.aliases or name in self.other_names
 
     @classmethod
     def of(cls, value):
@@ -290,9 +309,54 @@ def _build_hermes_catalog():
     table['openai'] = ('direct', _DIRECT_API_BASE_URLS['openai'])
     for alias, target in auth._PROVIDER_ALIASES.items():
         aliases[str(alias).lower()] = str(target).lower()   # Hermes's own table wins over profile aliases
+    other = {k for k, v in aliases.items() if v not in table or k in table}
     aliases = {k: v for k, v in aliases.items() if v in table and k not in table}
     return Catalog(table, aliases, lambda url: bool(_anthropic_base_url_override_ok(url)),
-                   lambda url: bool(_is_anthropic_compatible_host(url)))
+                   lambda url: bool(_is_anthropic_compatible_host(url)), other_names=other)
+
+
+def hermes_version():
+    """The running Hermes's version (``hermes_cli.__version__``), or None."""
+    try:
+        import hermes_cli
+        value = getattr(hermes_cli, '__version__', None)
+    except Exception:   # noqa: BLE001
+        return None
+    return str(value).strip().lstrip('v') if value else None
+
+
+def hermes_version_warning(version):
+    """A doctor warning when the running Hermes is not a version these rules were traced in, else None."""
+    if not version:
+        return ('Warning: the running Hermes version could not be read; Sidecar\'s model-route rules were traced in '
+                'Hermes %s.' % ', '.join(TRACED_HERMES_VERSIONS))
+    if str(version).strip().lstrip('v') in TRACED_HERMES_VERSIONS:
+        return None
+    return ('Warning: this is Hermes %s; Sidecar\'s model-route rules were traced in Hermes %s. Provider resolution may '
+            'differ; check the endpoints above.' % (version, ', '.join(TRACED_HERMES_VERSIONS)))
+
+
+def _manifests(home):
+    """Every ``$HERMES_HOME/plugins/<name>/plugin.yaml|yml`` path."""
+    plugins = Path(home) / 'plugins'
+    if not plugins.is_dir():
+        return []
+    return sorted(child / name for child in plugins.iterdir() for name in ('plugin.yaml', 'plugin.yml')
+                  if (child / name).is_file())
+
+
+def _declares_model_provider(manifest):
+    """``kind: model-provider`` in a plugin manifest, parsed as YAML (providers/__init__.py _manifest_field). A manifest
+    that cannot be read or parsed as a mapping counts as a provider plugin (re-review N6)."""
+    try:
+        import yaml
+        data = yaml.safe_load(manifest.read_bytes().decode('utf-8-sig'))
+    except Exception:   # noqa: BLE001 - unreadable, not UTF-8, not YAML, or no PyYAML: assume the worst
+        return True
+    if not isinstance(data, dict):
+        return True
+    kind = data.get('kind')
+    return kind is not None and str(kind).strip() == 'model-provider'
 
 
 def home_has_provider_plugins(home):
@@ -309,15 +373,86 @@ def home_has_provider_plugins(home):
         providers_dir = plugins / 'model-providers'
         if providers_dir.is_dir() and any(not c.name.startswith(('.', '_')) for c in providers_dir.iterdir()):
             return True
-        for child in plugins.iterdir():
-            for name in ('plugin.yaml', 'plugin.yml'):
-                manifest = child / name
-                if manifest.is_file() and re.search(r'^kind:\s*["\']?model-provider', manifest.read_text('utf-8', 'replace'),
-                                                    re.MULTILINE):
-                    return True
+        return any(_declares_model_provider(manifest) for manifest in _manifests(home))
     except OSError:
         return True
-    return False
+
+
+# Provider ids with a dedicated branch on Hermes's auxiliary path, which never consults a providers: entry for them
+# (agent/auxiliary_client.py _EXPLICIT_PROVIDER_BRANCHES, resolve_provider_client).
+_EXPLICIT_AUX_BRANCH = frozenset({'openrouter', 'nous', 'openai-codex', 'xai-oauth'})
+_FALSE_WORDS = frozenset({'false', '0', 'no', 'off'})
+_TRUE_WORDS = frozenset({'true', '1', 'yes', 'on'})
+
+
+def _norm_name(value):
+    """A provider name as Hermes compares it (runtime_provider_custom.py _normalize_custom_provider_name)."""
+    return value.strip().lower().replace(' ', '-') if isinstance(value, str) else ''
+
+
+def _entry_idents(display, key=''):
+    """Every name a custom entry answers to (hermes_cli/providers.py custom_provider_aliases, custom_provider_slug)."""
+    out = set()
+    for value in (display, key):
+        raw = str(value or '').strip().lower()
+        if not raw:
+            continue
+        normalized = raw.replace(' ', '-')
+        out.update({raw, normalized, normalized if normalized.startswith('custom:') else 'custom:' + normalized})
+        if normalized.startswith('custom:'):
+            suffix = normalized.split(':', 1)[1]
+            if suffix:
+                out.update({suffix, 'custom:' + normalized})
+    return out
+
+
+def _enabled(entry):
+    """Hermes's is_provider_enabled, except that any value other than a clear yes counts as disabled."""
+    if not isinstance(entry, dict):
+        return True
+    for key, flag in entry.items():
+        if not (isinstance(key, str) and key.strip().lower() == 'enabled'):
+            continue
+        if isinstance(flag, bool):
+            if not flag:
+                return False
+        elif isinstance(flag, str):
+            if flag.strip().lower() not in _TRUE_WORDS:
+                return False
+        elif not flag:
+            return False
+    return True
+
+
+def _entry_url(entry):
+    """(endpoint, reason) of one custom entry: api, url and base_url must agree (runtime_provider_custom.py _entry_url)."""
+    if not isinstance(entry, dict):
+        return None, 'no_url'
+    values = set()
+    for field in ('api', 'url', 'base_url'):
+        raw = entry.get(field)
+        if raw is None or (isinstance(raw, str) and not raw.strip()):
+            continue
+        endpoint = normalize_endpoint(raw) if isinstance(raw, str) else None
+        if endpoint is None:
+            return None, 'invalid_url'
+        values.add(endpoint)
+    if not values:
+        return None, 'no_url'
+    return (values.pop(), None) if len(values) == 1 else (None, 'conflicting_url')
+
+
+def _has_url(entry):
+    return isinstance(entry, dict) and any(entry.get(f) not in (None, '') for f in ('api', 'url', 'base_url'))
+
+
+class _Hinted(tuple):
+    """(None, 'provider_alias') carrying the canonical id for doctor ("use the canonical name ...")."""
+
+    def __new__(cls, endpoint, reason, canonical):
+        value = super().__new__(cls, (endpoint, reason))
+        value.canonical = canonical
+        return value
 
 
 class _Resolver:
@@ -325,6 +460,9 @@ class _Resolver:
         self.config = config if isinstance(config, dict) else {}
         providers = self.config.get('providers')
         self.providers = providers if isinstance(providers, dict) else {}
+        legacy = self.config.get('custom_providers')
+        self.legacy = legacy if isinstance(legacy, list) else []
+        self.legacy_malformed = legacy is not None and not isinstance(legacy, list)
         self.routes = []
         self.incomplete = None
         self.main = (None, 'no_provider')
@@ -334,85 +472,147 @@ class _Resolver:
         self.catalog = catalog
         self.needs_catalog = False
 
+    def matches(self, name):
+        """Every custom entry Hermes could select for ``name``: ``providers:`` by key or display ``name:``, the legacy
+        ``custom_providers:`` list by ``name:`` / ``provider_key`` (runtime_provider_custom.py _match_new_style_provider,
+        _match_legacy_custom_provider). Disabled and URL-less entries included. Items: (source, key, entry)."""
+        found = []
+        for key, entry in self.providers.items():
+            display = entry.get('name') if isinstance(entry, dict) else None
+            if name in _entry_idents(str(display or '') or str(key), str(key)):
+                found.append(('providers', key, entry))
+        for entry in self.legacy:
+            if isinstance(entry, dict) and name in _entry_idents(entry.get('name'), entry.get('provider_key')):
+                found.append(('custom_providers', None, entry))
+        return found
+
     @staticmethod
-    def _entry_value(found):
-        """(endpoint, reason) of matching providers: entries; every URL field of every entry must agree (Hermes reads
-        api, then url, then base_url: hermes_cli/runtime_provider_custom.py _entry_url)."""
+    def agree(found):
+        """(endpoint, reason) of custom entries that must all name one URL."""
         values = set()
-        for item in found:
-            if not isinstance(item, dict):
-                return None, 'no_url'
-            raws = [item.get(k) for k in ('api', 'url', 'base_url') if isinstance(item.get(k), str) and item.get(k).strip()]
-            if not raws:
-                return None, 'no_url'
-            for raw in raws:
-                endpoint = normalize_endpoint(raw)
-                if endpoint is None:
-                    return None, 'invalid_url'
-                values.add(endpoint)
+        for _source, _key, entry in found:
+            endpoint, reason = _entry_url(entry)
+            if endpoint is None:
+                return None, reason
+            values.add(endpoint)
         return (values.pop(), None) if len(values) == 1 else (None, 'conflicting_url')
 
-    def builtin_entry(self, pid):
-        """The providers: entries under a built-in id's own key that declare a URL: they replace the built-in; a
-        tuning-only block keeps it (hermes_cli/runtime_provider_custom.py builtin_named_entries, _select_named_custom_provider)."""
-        found = [v for k, v in self.providers.items() if isinstance(k, str)
-                 and k.strip().lower().replace(' ', '-') == pid and isinstance(v, dict)
-                 and any(isinstance(v.get(f), str) and v.get(f).strip() for f in ('api', 'url', 'base_url'))]
-        return self._entry_value(found) if found else None
-
-    def builtin(self, name, base, kind):
-        """(endpoint, reason) of a Hermes built-in provider on a route of ``kind`` ('main' = the main model; anything
-        else follows the auxiliary / explicit paths). Each rule cites where Hermes takes the URL (docs/safety.md)."""
-        spec = self.catalog.lookup(name) if self.catalog is not None else None
-        if spec is None:
+    def named(self, provider, base=None, kind='aux'):
+        """A provider name other than auto/main (and an optional base_url) -> (endpoint, reason). ``kind``: 'main' (the
+        main model), 'aux' (an auxiliary task) or 'other' (fallbacks, cron, delegation, MoA, aliases and the rest, whose
+        handling of a built-in's base_url Sidecar does not rely on)."""
+        if not isinstance(provider, str) or not provider.strip():
+            return None, 'no_provider'
+        name = _norm_name(provider)
+        if name in _VIRTUAL:
             return None, 'unknown_provider'
-        cls, url = spec
-        if cls == 'dynamic' or not url:
-            return None, 'dynamic_endpoint'
-        canon = self.catalog.canonical(name)
-        b = None
-        if base:
-            b = normalize_endpoint(base)
-            if b is None:
+        url = None
+        if _text(base):
+            url = normalize_endpoint(base)
+            if url is None:
                 return None, 'invalid_url'
+        if self.legacy_malformed:
+            return None, 'unsupported'   # Hermes skips a non-list custom_providers on some paths only
+        found = self.matches(name)
+        if any(not _enabled(entry) for _s, _k, entry in found):
+            return None, 'disabled_provider'
+        catalog = self.catalog
+        if name in ('custom',) or name in _URL_ALIASES:
+            if found:
+                return None, 'conflicting_provider'
+            return (url, None) if url else (None, 'no_url')
+        if catalog is not None and name in catalog.providers:
+            if provider != name:
+                return _Hinted(None, 'provider_alias', name)      # the canonical id, spelled differently
+            return self.builtin(name, url, base, kind, found)
+        if catalog is not None and (name in catalog.aliases or name in catalog.other_names):
+            if found:
+                return None, 'conflicting_provider'
+            target = catalog.aliases.get(name)
+            return _Hinted(None, 'provider_alias', target) if target else (None, 'unknown_provider')
+        if name.startswith('custom:'):
+            suffix = name.split(':', 1)[1].strip()
+            if not suffix:
+                return None, 'no_url'
+            if catalog is None:
+                self.needs_catalog = True          # whether the suffix is a Hermes name is unknown
+                return None, 'unknown_provider'
+            if catalog.is_hermes_name(suffix):
+                # Hermes's auxiliary path strips custom: and resolves the name (_normalize_aux_provider): custom:local
+                # becomes the generic custom provider, custom:openrouter the built-in.
+                return None, 'conflicting_provider'
+        elif catalog is None:
+            self.needs_catalog = True              # a bare name could be a built-in Sidecar cannot see
+            return None, 'unknown_provider'
+        if not found:
+            return None, 'unknown_provider'
+        value = self.agree(found)
+        if value[0] is not None and url is not None and url != value[0]:
+            return None, 'conflicting_url'
+        return value
+
+    def builtin(self, name, url, base, kind, found):
+        """(endpoint, reason) of a Hermes built-in named by its canonical id. Only an entry under exactly that key may
+        replace it, and only where Hermes honours it: the main model (runtime_provider_custom.py builtin_named_entries)
+        and an auxiliary task outside the explicit branches. Each rule cites Hermes in docs/safety.md."""
+        cls, reg = self.catalog.providers[name]
+        exact = [item for item in found if item[0] == 'providers' and item[1] == name]
+        if len(exact) != len(found):
+            return None, 'conflicting_provider'
+        replacing = [item for item in exact if _has_url(item[2])]
+        if replacing:
+            if cls == 'direct' or kind == 'other' or (kind == 'aux' and name in _EXPLICIT_AUX_BRANCH):
+                return None, 'conflicting_provider'
+            value = self.agree(replacing)
+            if value[0] is not None and url is not None and url != value[0]:
+                return None, 'conflicting_url'
+            return value
+        if cls == 'dynamic' or not reg:
+            return None, 'dynamic_endpoint'
+        main_same = self.main_provider == name
+        main_base = normalize_endpoint(self.main_base) if main_same and self.main_base else None
+        if main_same and self.main_base and main_base is None:
+            return None, 'invalid_url'
         raw = _text(base).rstrip('/')
-        main_same = bool(self.main_provider) and self.catalog.canonical(self.main_provider) == canon
-        main_base = self.main_base.rstrip('/') if main_same else ''
+        if kind == 'other':
+            # Hermes resolves these through resolve_runtime_provider with the route as the requested provider; whether
+            # a base_url (the route's or the main model's) applies there was not relied on: only the registry URL.
+            if (url is not None and url != reg) or (main_base is not None and main_base != reg):
+                return None, 'conflicting_url'
+            return reg, None
         if cls == 'oauth':
-            # hermes_cli/runtime_provider.py _pool_entry_mode_and_url + auth_codex.py _codex_pool_route_base_url: a pooled
-            # codex credential takes model.base_url, the stored login does not; another base_url is ambiguous.
-            if b is not None and b != url:
+            # runtime_provider.py _pool_entry_mode_and_url + auth_codex.py _codex_pool_route_base_url: a pooled codex
+            # credential takes model.base_url, the stored login does not; another base_url is ambiguous.
+            if (url is not None and url != reg) or (main_base is not None and main_base != reg):
                 return None, 'conflicting_url'
-            if main_base and normalize_endpoint(main_base) != url:
-                return None, 'conflicting_url'
-            return url, None
+            return reg, None
         if cls == 'anthropic':
             if kind == 'main':
                 # runtime_provider.py _anthropic_cfg_base_url: model.base_url only when _anthropic_base_url_override_ok.
-                return (url, None) if b is None else self._anthropic(b, raw, url, self.catalog.anthropic_main_ok, url)
-            if b is not None:
+                return (reg, None) if url is None else self._anthropic(url, raw, reg, self.catalog.anthropic_main_ok, reg)
+            if url is not None:
                 # agent/auxiliary_client.py _try_anthropic: an explicit base_url Hermes rejects builds no client.
-                return self._anthropic(b, raw, url, self.catalog.anthropic_aux_ok, None)
-            if main_base:
-                # _try_anthropic: the main model's base_url, under the auxiliary predicate.
-                return self._anthropic(normalize_endpoint(main_base), main_base, url, self.catalog.anthropic_aux_ok, url)
-            return url, None
+                return self._anthropic(url, raw, reg, self.catalog.anthropic_aux_ok, None)
+            if main_base is not None:
+                # _try_anthropic: the main model's base_url when model.provider is literally anthropic.
+                return self._anthropic(main_base, self.main_base.rstrip('/'), reg, self.catalog.anthropic_aux_ok, reg)
+            return reg, None
         if cls == 'openrouter':
-            if b is None or b == url:
-                return url, None
-            if kind == 'main' and _host_matches(b, 'openrouter.ai'):
+            if url is None or url == reg:
+                return reg, None
+            if kind == 'main' and _host_matches(url, 'openrouter.ai'):
                 # runtime_provider.py _openrouter_should_use_pool: an openrouter.ai base_url is not a mirror (pool URL).
                 return None, 'conflicting_url'
-            return b, None   # runtime_provider_backends.py _resolve_openrouter_runtime (mirror); _try_openrouter override
+            return url, None   # runtime_provider_backends.py _resolve_openrouter_runtime (mirror); _try_openrouter override
         if cls == 'direct':
             # runtime_provider_custom.py expand_direct_api_alias: the main model ignores model.base_url, an aux route keeps
             # its own base_url.
-            return (url, None) if kind == 'main' or b is None else (b, None)
-        # api_key: runtime_provider.py _api_key_provider_runtime honours model.base_url; elsewhere a different base_url
-        # may be rewritten (auxiliary_client.py _resolve_api_key_branch, _to_openai_base_url): refused.
-        if b is None or b == url:
-            return url, None
-        return (b, None) if kind == 'main' else (None, 'conflicting_url')
+            return (reg, None) if kind == 'main' or url is None else (url, None)
+        # api_key: runtime_provider.py _api_key_provider_runtime honours model.base_url for the canonical id; elsewhere a
+        # different base_url may be rewritten (auxiliary_client.py _resolve_api_key_branch, _to_openai_base_url): refused.
+        if url is None or url == reg:
+            return reg, None
+        return (url, None) if kind == 'main' else (None, 'conflicting_url')
 
     @staticmethod
     def _anthropic(endpoint, raw, default, predicate, otherwise):
@@ -431,79 +631,32 @@ class _Resolver:
             return endpoint, None
         return (otherwise, None) if otherwise else (None, 'conflicting_url')
 
-    def entry(self, name):
-        """(endpoint, reason) of the ``providers:`` entry a name selects, or None without one. Hermes looks the name up
-        as written, lower-cased and without a ``custom:`` prefix; several matching entries must agree."""
-        names = {name, name.lower()}
-        for item in list(names):
-            if item.startswith('custom:'):
-                names.add(item[7:].strip())
-            else:
-                names.add('custom:' + item)
-        found = [self.providers[n] for n in sorted(names) if n and n in self.providers]
-        if not found:
-            return None
-        return self._entry_value(found)
-
-    def named(self, provider, base=None, kind='aux'):
-        """A provider name other than auto/main (and an optional base_url) -> (endpoint, reason)."""
-        name = _text(provider)
-        lower = name.lower()
-        if not name:
-            return None, 'no_provider'
-        if lower in _VIRTUAL:
-            return None, 'unknown_provider'
-        url = None
-        if _text(base):
-            url = normalize_endpoint(base)
-            if url is None:
-                return None, 'invalid_url'
-        if self.catalog is not None and self.catalog.is_builtin_id(lower):
-            # A canonical built-in id: only an entry under that very key with a URL replaces it.
-            entry = self.builtin_entry(lower)
-            if entry is None:
-                return self.builtin(lower, base, kind)
-        else:
-            entry = self.entry(name)
-        if entry is not None:
-            if entry[0] is not None and url is not None and url != entry[0]:
-                return None, 'conflicting_url'
-            return entry
-        if lower == 'custom' or lower in _URL_ALIASES:
-            return (url, None) if url else (None, 'no_url')
-        if lower.startswith('custom:'):
-            return None, 'unknown_provider'   # custom:<name> without a providers: entry
-        if self.catalog is None:
-            self.needs_catalog = True          # a built-in name Sidecar cannot place without Hermes's registry
-            return None, 'unknown_provider'
-        if self.catalog.lookup(lower) is not None:
-            return self.builtin(lower, base, kind)   # an alias (codex, claude, google, grok ...) or provider: openai
-        return None, 'unknown_provider'
-
-    def provider_route(self, name):
+    def provider_route(self, name, kind='other'):
         """(base URL, None) of a provider name, or (None, reason)."""
         if not isinstance(name, str) or name.strip().lower() in _AUTO:
             return None, 'auto'
         if name.strip().lower() == 'main':
-            return self.main_alias(None)
-        return self.named(name)
+            return self.main_alias(None, kind)
+        return self.named(name, None, kind)
 
     def provider_endpoint(self, name):
         return self.provider_route(name)[0]
 
-    def main_alias(self, base):
+    def main_alias(self, base, kind='aux'):
         """``provider: main`` on an auxiliary route: Hermes swaps in the main model's provider name and keeps the
         task's own base_url (agent/auxiliary_client.py _normalize_aux_provider). With no named main provider it becomes
         bare ``custom`` and can fall through to cloud keys: refused."""
         if self.main_provider.lower() in ('', 'auto', 'main', 'custom'):
             return None, 'main_not_pinned'
-        return self.named(self.main_provider, base)
+        return self.named(self.main_provider, base, 'other' if kind == 'other' else 'aux')
 
-    def route(self, spec, inherit=(None, 'no_provider'), kind='aux'):
+    def route(self, spec, inherit=(None, 'no_provider'), kind='other'):
         """A route dict ({provider, base_url, api_key}) or a provider name -> (endpoint, reason). ``inherit``: what an
-        empty spec means. ``kind``: 'main' (the main model), 'delegation' or 'aux' (every other route)."""
+        empty spec means. ``kind``: 'main' (the main model), 'aux' (an auxiliary task), 'delegation' (delegation and
+        model aliases: a bare base_url is a direct endpoint) or 'other' (every other route)."""
+        named_kind = 'main' if kind == 'main' else 'aux' if kind == 'aux' else 'other'
         if isinstance(spec, str):
-            return self.provider_route(spec)
+            return self.provider_route(spec, named_kind)
         if not isinstance(spec, dict):
             return inherit
         provider = spec.get('provider')
@@ -514,9 +667,9 @@ class _Resolver:
         if lower == 'auto':
             return None, 'auto'
         if lower == 'main':
-            return self.main_alias(base or None)
+            return self.main_alias(base or None, named_kind)
         if lower:
-            return self.named(provider, base or None, kind)
+            return self.named(provider, base or None, named_kind)
         if not base:
             return inherit
         url = normalize_endpoint(base)
@@ -547,8 +700,12 @@ class _Resolver:
         if not isinstance(key, str) or not _KEY_RE.fullmatch(key):
             self.incomplete = self.incomplete or 'invalid_key'
             return
-        self.routes.append({'key': key, 'endpoint': endpoint} if endpoint
-                           else {'key': key, 'endpoint': None, 'reason': reason if reason in REASONS else 'no_provider'})
+        route = ({'key': key, 'endpoint': endpoint} if endpoint
+                 else {'key': key, 'endpoint': None, 'reason': reason if reason in REASONS else 'no_provider'})
+        canonical = getattr(value, 'canonical', None)
+        if not endpoint and isinstance(canonical, str) and _KEY_RE.fullmatch(canonical):
+            route['canonical'] = canonical   # plugin-side only: frame_value drops it
+        self.routes.append(route)
 
     def add_chain(self, prefix, chain):
         if isinstance(chain, (list, tuple)):
@@ -594,7 +751,7 @@ class _Resolver:
             spec = aux.get(task)
             # A task the profile does not set runs with Hermes's default (provider: auto): not allowed. No task is ever
             # skipped (0.4.6 review: title_generation also serves llm.oneshot, which never reads enabled).
-            self.add('auxiliary.' + task, self.route(spec if isinstance(spec, dict) else {'provider': 'auto'}, (None, 'auto')))
+            self.add('auxiliary.' + task, self.route(spec if isinstance(spec, dict) else {'provider': 'auto'}, (None, 'auto'), kind='aux'))
             if isinstance(spec, dict):
                 # The task's own fallback chain receives the same input when the task's route fails.
                 self.add_chain('auxiliary.%s.fallback_chain' % task, spec.get('fallback_chain'))
@@ -612,10 +769,10 @@ class _Resolver:
             # cron/scheduler.py _resolve_job_runtime: cron.model_provider is the requested provider of every unpinned job.
             if cron_provider.lower() in _AUTO:
                 value = (None, 'auto')
-            elif cron_provider.lower() == self.main_provider.lower():
-                value = self.main
+            elif cron_provider == self.main_provider:
+                value = self.main   # resolve_runtime_provider(requested=<the main provider>): the main model's route
             else:
-                value = self.named(cron_provider)
+                value = self.named(cron_provider, None, 'other')
             self.add('cron.model_provider', value)
         smart = _dict(self.config.get('smart_model_routing'))
         if smart.get('enabled') is True:
@@ -637,9 +794,16 @@ class _Resolver:
                 spec = dict(target, provider=target.get('provider') or 'custom')
                 self.add('model_aliases.%s' % name, self.route(spec, (None, 'no_provider'), kind='delegation'))
         for name, target in sorted(_dict(model.get('aliases')).items(), key=lambda item: str(item[0])):
+            # hermes_cli/model_switch.py _load_direct_aliases: a string is [provider/]model, a mapping has model and an
+            # optional provider and base_url; the provider defaults to the main provider, then custom.
             if isinstance(target, str) and target.strip():
                 prefix = target.split('/', 1)[0] if '/' in target else None
-                self.add('model.aliases.%s' % name, self.named(prefix) if prefix else self.main)
+                self.add('model.aliases.%s' % name, self.named(prefix, None, 'other') if prefix else self.main)
+            elif isinstance(target, dict) and _text(target.get('model')):
+                spec = dict(target, provider=_text(target.get('provider')) or self.main_provider or 'custom')
+                self.add('model.aliases.%s' % name, self.route(spec, (None, 'no_provider'), kind='delegation'))
+            elif target not in (None, '', {}):
+                self.add('model.aliases.%s' % name, (None, 'unsupported'))
         compression = _dict(self.config.get('compression'))
         if any(compression.get(k) for k in ('summary_provider', 'summary_base_url', 'summary_model')):
             self.add('compression.summary', self.route({'provider': compression.get('summary_provider'),
@@ -698,10 +862,24 @@ def _dir_stamp(path):
         return None
 
 
+def _plugins_stamp(home):
+    """The plugin folders' mtimes and every manifest's mtime and size, so a manifest edited in place is noticed."""
+    plugins = Path(home) / 'plugins'
+    stamp = [_dir_stamp(plugins), _dir_stamp(plugins / 'model-providers')]
+    try:
+        for manifest in _manifests(home):
+            st = os.stat(manifest)
+            stamp.append((str(manifest), st.st_mtime_ns, st.st_size))
+    except OSError:
+        stamp.append('unreadable')
+    return tuple(stamp)
+
+
 class ProfileRoutes:
     """The routes of one profile home, re-read whenever its ``config.yaml`` changes (mtime or size)."""
 
-    def __init__(self, home, default_aux=None):
+    def __init__(self, home, default_aux=None, providers=_FROM_HERMES):
+        self.providers = providers
         self.home = Path(home)
         self.path = self.home / 'config.yaml'
         self.default_aux = default_aux
@@ -712,8 +890,7 @@ class ProfileRoutes:
     def current(self):
         try:
             stat = os.stat(self.path)
-            stamp = (stat.st_mtime_ns, stat.st_size, _dir_stamp(self.home / 'plugins'),
-                     _dir_stamp(self.home / 'plugins' / 'model-providers'))
+            stamp = (stat.st_mtime_ns, stat.st_size, _plugins_stamp(self.home))
         except OSError:
             return {'complete': False, 'routes': [], 'hash': None, 'incomplete': 'unreadable'}
         with self._lock:
@@ -723,7 +900,7 @@ class ProfileRoutes:
             raw = self.path.read_bytes()
         except OSError:
             return {'complete': False, 'routes': [], 'hash': None, 'incomplete': 'unreadable'}
-        value = resolve_routes(_load_yaml(raw), self.default_aux, home=self.home)
+        value = resolve_routes(_load_yaml(raw), self.default_aux, providers=self.providers, home=self.home)
         value['hash'] = hashlib.sha256(raw).hexdigest()[:16]
         with self._lock:
             self._stamp, self._value = stamp, value
@@ -771,10 +948,16 @@ def doctor_text(value):
         if r.get('endpoint'):
             lines.append('  %s: %s (%s)' % (r['key'], endpoint_host(r['endpoint']),
                                             'this computer' if is_loopback(r['endpoint']) else 'another host'))
+        elif r.get('reason') == 'provider_alias' and isinstance(r.get('canonical'), str):
+            lines.append("  %s: no endpoint (provider_alias): use the canonical name '%s' in config.yaml"
+                         % (r['key'], r['canonical']))
         else:
-            lines.append('  %s: no endpoint (%s); never allowed, set it in config.yaml'
-                         % (r['key'], REASON_TEXT.get(r.get('reason'), 'not resolvable')))
+            lines.append('  %s: no endpoint (%s) [%s]; fix it in config.yaml'
+                         % (r['key'], REASON_TEXT.get(r.get('reason'), 'not resolvable'), r.get('reason') or 'unresolved'))
     lines.append('  ' + ('%d route(s) without an endpoint refuse page content until fixed in config.yaml.' % len(unresolved)
                          if unresolved else 'All routes resolved; a grant must list each endpoint above.'))
     lines.append('  ' + HONEST_LIMITS)
+    warning = hermes_version_warning(hermes_version())
+    if warning:
+        lines.append('  ' + warning)
     return '\n'.join(lines)

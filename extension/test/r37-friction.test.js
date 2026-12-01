@@ -104,7 +104,10 @@ test('R37 allow-endpoint: offered only for a refused route, needs the trusted pa
   }
   await assert.rejects(w.f.gate.access.handle({ ...change, origin: 'https://www.example.com' }), { code: 'LOCAL_GRANT_INVALID' })
   assert.deepEqual(w.f.stored.sidecarAgentAccess.profiles.moderation.grantOptions[OWA].allowedModelEndpoints, [ENDPOINT])
-  const result = await w.f.gate.changeAccess(change, panelSender)
+  // Re-review N8: the host confirmation needs the one-time token the worker issues with its challenge.
+  await assert.rejects(w.f.gate.changeAccess(change, panelSender), { code: 'LOCAL_ENDPOINT_CONFIRM_REQUIRED' })
+  const { confirmToken } = await w.f.gate.changeAccess({ ...change, confirmHost: undefined }, panelSender).catch(error => error)
+  const result = await w.f.gate.changeAccess({ ...change, confirmToken }, panelSender)
   assert.deepEqual(result, { action: 'grant-allow-endpoint', profile: 'moderation', origin: OWA, endpoint: CLOUD, host: 'api.example.com' })
   assert.deepEqual(w.f.stored.sidecarAgentAccess.profiles.moderation.grantOptions[OWA],
     { lane: 'draft', expectAccount: ACCOUNT, localModelOnly: true, allowedModelEndpoints: [ENDPOINT, CLOUD] }, 'only that endpoint; lane and account unchanged')

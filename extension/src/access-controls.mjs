@@ -9,6 +9,8 @@ import { normalizeGrant, GrantError, MAX_GRANTS_PER_PROFILE, multiTenantGrant, m
 export const ACCESS_KEY = 'sidecarAgentAccess'
 // 0.4.6 review: how long the panel offers "Allow" for a refused model route.
 export const MODEL_ISSUE_TTL_MS = 10 * 60 * 1000
+// Re-review N8: how long the second confirmation for a remote model endpoint stays valid.
+export const ENDPOINT_CONFIRM_TTL_MS = 2 * 60 * 1000
 export const PROFILE_NAME = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/
 export const CALLERS = Object.freeze(['chat', 'cron', 'panel', 'cli', 'unknown'])
 // SECURITY-DECISIONS-R4 X4: only these exact strings are attended callers; every other value is treated as cron.
@@ -75,6 +77,26 @@ export function createAccessControls(chrome, { linkTimeoutMs = LINK_TIMEOUT_MS, 
   // review: a record expires after MODEL_ISSUE_TTL_MS and is dropped when a check passes on a page the same grant covers,
   // on unlink, unpairing, grant removal or options change, and when the broker disconnects.
   const modelIssues = new Map()
+  // Re-review N8: one-time confirmations for a model endpoint outside this computer: token -> { profile, origin,
+  // endpoint, expires }. Issued with LOCAL_ENDPOINT_CONFIRM_REQUIRED, taken once by the confirmed request.
+  const endpointConfirmations = new Map()
+  function issueEndpointConfirmation(profile, origin, endpoint) {
+    const now = Date.now()
+    for (const [key, item] of endpointConfirmations) if (item.expires <= now) endpointConfirmations.delete(key)
+    while (endpointConfirmations.size >= 32) endpointConfirmations.delete(endpointConfirmations.keys().next().value)
+    const bytes = new Uint8Array(16)
+    globalThis.crypto.getRandomValues(bytes)
+    const token = [...bytes].map(b => b.toString(16).padStart(2, '0')).join('')
+    endpointConfirmations.set(token, { profile, origin, endpoint, expires: now + ENDPOINT_CONFIRM_TTL_MS })
+    return token
+  }
+  function takeEndpointConfirmation(token, profile, origin, endpoint, host, confirmHost) {
+    if (typeof token !== 'string' || !/^[0-9a-f]{32}$/.test(token) || confirmHost !== host) return false
+    const item = endpointConfirmations.get(token)
+    if (!item) return false
+    endpointConfirmations.delete(token)
+    return item.expires > Date.now() && item.profile === profile && item.origin === origin && item.endpoint === endpoint
+  }
   const dropIssues = profile => { if (modelIssues.delete(profile)) emit('settings') }
   const requests = new Map(), listeners = new Set()
   let persistence = Promise.resolve(), transaction = Promise.resolve()
@@ -297,9 +319,12 @@ export function createAccessControls(chrome, { linkTimeoutMs = LINK_TIMEOUT_MS, 
       if (!(issuesFor(profile)[origin] || []).some(route => route.endpoint === endpoint)) throw fail('LOCAL_GRANT_INVALID', 'No refused model route of this profile used that endpoint on this site')
       if (options.allowedModelEndpoints.length >= MAX_MODEL_ENDPOINTS) throw fail('LOCAL_GRANT_INVALID', `List at most ${MAX_MODEL_ENDPOINTS} model endpoints.`)
       // 0.4.6 review: an endpoint outside this computer needs a second trusted confirmation that names its host.
+      // Re-review N8: the worker issues a one-time token bound to (profile, origin, endpoint) with the challenge and
+      // accepts the confirmation only with that token back, within two minutes, once.
       const host = new URL(endpoint).host
-      if (!isLoopbackEndpoint(endpoint) && message.confirmHost !== host) {
-        throw Object.assign(fail('LOCAL_ENDPOINT_CONFIRM_REQUIRED', `Mail and page content from ${origin} would be sent to ${host}. Confirm that host first.`), { origin, endpoint, host })
+      if (!isLoopbackEndpoint(endpoint) && !takeEndpointConfirmation(message.confirmToken, profile, origin, endpoint, host, message.confirmHost)) {
+        const confirmToken = issueEndpointConfirmation(profile, origin, endpoint)
+        throw Object.assign(fail('LOCAL_ENDPOINT_CONFIRM_REQUIRED', `Mail and page content from ${origin} would be sent to ${host}. Confirm that host first.`), { profile, origin, endpoint, host, confirmToken })
       }
       const next = clone()
       const saved = next.profiles[profile] || { ...current, grants: current.grants.slice() }

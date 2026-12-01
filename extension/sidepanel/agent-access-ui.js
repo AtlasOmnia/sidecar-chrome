@@ -241,7 +241,10 @@
     invalid_url: 'a base URL that is not plain http(s)', external_memory: 'an external memory provider', unresolved: 'not resolvable',
     routes_unknown: 'the route list is missing or incomplete', conflicting_url: 'a base_url Hermes may or may not use for this provider',
     main_not_pinned: 'provider: main without a named main provider', unsupported: 'a setting Sidecar cannot resolve',
-    dynamic_endpoint: 'a provider whose endpoint depends on the account, region or key' }
+    dynamic_endpoint: 'a provider whose endpoint depends on the account, region or key',
+    provider_alias: 'a provider alias; use the canonical provider name',
+    conflicting_provider: 'a custom entry that matches a built-in provider name; rename it or use custom:<entry>',
+    disabled_provider: 'a providers: entry for this name is disabled' }
   const LIST_SETTLE_MS = 500
   const reasonText = reason => (Object.hasOwn(ROUTE_REASONS, reason) ? ROUTE_REASONS[reason] : 'not resolvable')
   function issueView(card, origin) {
@@ -254,11 +257,15 @@
     title.className = 'hint'
     const list = document.createElement('ul')
     wrap.append(title, list)
-    view = { wrap, title, list, rows: new Map(), signature: '', changedAt: -Infinity }
+    view = { wrap, title, list, rows: new Map(), signature: '' }
     card.issueViews.set(origin, view)
     return view
   }
-  const settled = view => performance.now() - view.changedAt >= LIST_SETTLE_MS && press.at - view.changedAt >= LIST_SETTLE_MS
+  // Re-review N7: one page-wide time of the last layout change (any profile's issue list, or a confirmation shown), so a
+  // box appearing above a button arms that button's guard too.
+  let layoutChangedAt = -Infinity
+  const layoutChanged = () => { layoutChangedAt = performance.now() }
+  const settled = () => performance.now() - layoutChangedAt >= LIST_SETTLE_MS && press.at - layoutChangedAt >= LIST_SETTLE_MS
   function endpointRow(card, origin, view, endpoint, host, local) {
     const site = origin.replace(/^https?:\/\//, '')
     const row = document.createElement('li')
@@ -279,29 +286,38 @@
     confirm.hidden = true
     confirm.textContent = `Send ${site} content to ${host}`
     confirm.setAttribute('aria-label', `Confirm: send mail and page content from ${origin} to ${host} (${card.profile})`)
+    const item = { row, text, warning, confirm, token: null }
     allow.addEventListener('click', event => {
-      if (!event.isTrusted || !intended(allow) || !settled(view)) { render(); return }
-      if (local) { send({ action: 'grant-allow-endpoint', profile: card.profile, origin, endpoint }); return }
-      warning.textContent = `Mail and page content from ${site} will be sent to ${host}, which is not this computer. Confirm only if ${host} is where that content may go.`
-      warning.hidden = false; confirm.hidden = false
+      if (!event.isTrusted || !intended(allow) || !settled()) { render(); return }
+      // A remote host: the worker answers with a one-time confirmation token (re-review N8), shown by showConfirm.
+      send({ action: 'grant-allow-endpoint', profile: card.profile, origin, endpoint })
     })
     confirm.addEventListener('click', event => {
-      if (!event.isTrusted || !intended(confirm) || !settled(view) || confirm.hidden) { render(); return }
-      warning.hidden = true; confirm.hidden = true
-      send({ action: 'grant-allow-endpoint', profile: card.profile, origin, endpoint, confirmHost: host })
+      if (!event.isTrusted || !intended(confirm) || !settled() || confirm.hidden || !item.token) { render(); return }
+      const confirmToken = item.token
+      item.token = null; warning.hidden = true; confirm.hidden = true
+      layoutChanged()
+      send({ action: 'grant-allow-endpoint', profile: card.profile, origin, endpoint, confirmHost: host, confirmToken })
     })
+    item.showConfirm = token => {
+      item.token = token
+      warning.textContent = `Mail and page content from ${site} will be sent to ${host}, which is not this computer. Confirm only if ${host} is where that content may go.`
+      warning.hidden = false; confirm.hidden = false
+      layoutChanged()   // the confirm button gets its own 500 ms settle after it appears (#6a)
+    }
     row.append(text, allow, warning, confirm)
-    return { row, text, warning, confirm }
+    return item
   }
   function updateIssues(card, origin, list) {
     const view = issueView(card, origin)
     const routes = Array.isArray(list) ? list.slice(0, 32) : []
-    const signature = JSON.stringify(routes)
-    if (signature === view.signature) return view
-    view.signature = signature
-    view.changedAt = performance.now()
+    // Re-review N7: the refusal time is not part of the signature; a repeated identical refusal only updates the time.
     const at = routes.find(route => Number.isFinite(route?.at))?.at
     view.title.textContent = `Model routes refused at ${Number.isFinite(at) ? new Date(at).toLocaleTimeString() : 'an unknown time'} on this site (page content stayed in Chrome):`
+    const signature = JSON.stringify(routes.map(({ at: _at, ...route }) => route))
+    if (signature === view.signature) return view
+    view.signature = signature
+    layoutChanged()
     const groups = new Map(), rows = []
     for (const route of routes) {
       if (typeof route?.endpoint === 'string') {
@@ -316,12 +332,12 @@
         const group = groups.get(route.endpoint)
         let item = view.rows.get(route.endpoint)
         if (!item || item.local !== group.local || item.host !== group.host) {
-          item = { ...endpointRow(card, origin, view, route.endpoint, group.host, group.local), local: group.local, host: group.host }
+          item = Object.assign(endpointRow(card, origin, view, route.endpoint, group.host, group.local), { local: group.local, host: group.host })
           view.rows.set(route.endpoint, item)
         }
         item.row.dataset.endpoint = route.endpoint
         item.text.textContent = `${group.keys.join(', ')}: ${group.host} (${route.endpoint}) is not on this list. `
-        item.warning.hidden = true; item.confirm.hidden = true
+        item.warning.hidden = true; item.confirm.hidden = true; item.token = null
         rows.push(item.row)
       } else {
         const row = document.createElement('li')
@@ -339,6 +355,7 @@
     const signature = JSON.stringify([entry.grants, entry.grantOptions || {}])
     for (const origin of [...card.issueViews.keys()]) if (!entry.grants.includes(origin)) card.issueViews.delete(origin)
     if (card.signature !== signature) {
+      layoutChanged()
       const hadFocus = card.grants.contains(document.activeElement)
       card.grants.replaceChildren(...entry.grants.map(origin => {
         const row = document.createElement('li')
@@ -476,6 +493,11 @@
           if (message.action === 'grant-add' && cards.has(message.profile)) { cards.get(message.profile).input.value = ''; cards.get(message.profile).clearConfirm() }
           if (message.action === 'grant-add') lastAdd = null
           say(messages[message.action]?.(message) || 'Saved.')
+        } else if (message?.type === 'local-control-error' && message.scope === 'access' && message.code === 'LOCAL_ENDPOINT_CONFIRM_REQUIRED') {
+          // The worker's challenge for a remote model endpoint: show that row's confirmation with its one-time token.
+          const item = cards.get(message.profile)?.issueViews.get(message.origin)?.rows.get(message.endpoint)
+          if (item && item.host === message.host && /^[0-9a-f]{32}$/.test(String(message.confirmToken || ''))) item.showConfirm(message.confirmToken)
+          else say(message.message || `Not changed: ${message.code}.`, 'error')
         } else if (message?.type === 'local-control-error' && message.scope === 'access') {
           say(message.message || `Not changed: ${message.code}.`, 'error')
           if (lastAdd && cards.has(lastAdd)) {

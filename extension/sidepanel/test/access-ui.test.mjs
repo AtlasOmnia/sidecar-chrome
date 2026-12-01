@@ -83,9 +83,13 @@ test('R37 panel: a refused model route offers "Allow" for exactly that endpoint,
   buttons[0].dispatch('click', { isTrusted: true })
   assert.equal(ui.changes().length, 0, 'a click without a trusted press first does nothing')
   pressAndClick(buttons[0])
-  assert.equal(ui.changes().length, 0, 'a host outside this computer asks for a second confirmation first')
+  // Re-review N8: a host outside this computer: the worker answers with a one-time token, then the panel confirms.
+  assert.deepEqual(ui.changes(), [{ type: 'access', action: 'grant-allow-endpoint', profile: 'mail-profile', origin: OWA, endpoint: CLOUD }])
+  const token = '00112233445566778899aabbccddeeff'
+  ui.deliver({ type: 'local-control-error', scope: 'access', code: 'LOCAL_ENDPOINT_CONFIRM_REQUIRED', message: 'x', profile: 'mail-profile', origin: OWA, endpoint: CLOUD, host: 'api.example.com', confirmToken: token })
+  ui.clock.t += 600
   pressAndClick(box.querySelector('.model-endpoint-confirm'))
-  assert.deepEqual(ui.changes(), [{ type: 'access', action: 'grant-allow-endpoint', profile: 'mail-profile', origin: OWA, endpoint: CLOUD, confirmHost: 'api.example.com' }])
+  assert.deepEqual(ui.changes().at(-1), { type: 'access', action: 'grant-allow-endpoint', profile: 'mail-profile', origin: OWA, endpoint: CLOUD, confirmHost: 'api.example.com', confirmToken: token })
   ui.deliver({ type: 'local-access-result', action: 'grant-allow-endpoint', profile: 'mail-profile', origin: OWA, endpoint: CLOUD })
   assert.match(ui.document.getElementById('accessStatus').textContent, /https:\/\/api\.example\.com\/v1 allowed for https:\/\/outlook\.cloud\.microsoft \(mail-profile\)/)
   assert.equal(panel().card.querySelector('.model-route-issues').hidden, true, 'nothing to show without a refusal')

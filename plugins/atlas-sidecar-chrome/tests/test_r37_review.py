@@ -4,12 +4,15 @@
 routes the first cut missed, fail-closed route lists, model-facing route data without hosts, the reworded endpoint fix,
 and script refusals with the same fix. Each case mirrors a reviewer's probe. Synthetic data only."""
 import json
+from pathlib import Path
 import sys
+import tempfile
 import unittest
 from unittest import mock
 
 from .helpers import plugin  # noqa: F401 - loads the plugin package under its test name
 from .test_r37_friction import HERMES_AUX_TASKS, ENDPOINT, CLOUD, SAFETY, failing, NODE
+from .provider_fixture import CATALOG, resolve_routes
 from sidecar_chrome_test_plugin import broker as broker_module
 from sidecar_chrome_test_plugin import client as script_client
 from sidecar_chrome_test_plugin import locality, refusal_fixes
@@ -20,16 +23,16 @@ OTHER_LOCAL = 'http://127.0.0.1:11434/v1'
 
 def pinned(**aux_overrides):
     """Every route (main, delegation, every Hermes aux task and side_question) pinned to ENDPOINT via a providers: entry."""
-    local = {'provider': 'custom:local', 'model': 'local/model'}
+    local = {'provider': 'custom:gpu-box', 'model': 'local/model'}
     aux = {task: dict(local) for task in HERMES_AUX_TASKS + ('side_question',)}
     aux.update(aux_overrides)
-    return {'model': {'default': 'local/model', 'provider': 'custom:local', 'base_url': ENDPOINT},
-            'providers': {'local': {'base_url': ENDPOINT}, 'cloud': {'base_url': CLOUD}},
-            'auxiliary': aux, 'delegation': {'provider': 'custom:local'}}
+    return {'model': {'default': 'local/model', 'provider': 'custom:gpu-box', 'base_url': ENDPOINT},
+            'providers': {'gpu-box': {'base_url': ENDPOINT}, 'cloud': {'base_url': CLOUD}},
+            'auxiliary': aux, 'delegation': {'provider': 'custom:gpu-box'}}
 
 
 def routes_of(config, default_aux=HERMES_AUX_TASKS):
-    value = locality.resolve_routes(config, default_aux=default_aux)
+    value = resolve_routes(config, default_aux=default_aux)
     return value, {r['key']: (r['endpoint'], r.get('reason')) for r in value['routes']}
 
 
@@ -49,7 +52,7 @@ class NoExemptions(unittest.TestCase):
             self.assertFalse(passes(pinned(title_generation=spec)), spec)
             self.assertIn('auxiliary.title_generation', by)
             self.assertNotIn('exempt', value)
-        _, by = routes_of(pinned(title_generation={'enabled': False, 'provider': 'custom:local', 'model': 'm',
+        _, by = routes_of(pinned(title_generation={'enabled': False, 'provider': 'custom:gpu-box', 'model': 'm',
                                                    'fallback_chain': [{'provider': 'openrouter', 'model': 'x'}]}))
         self.assertNotEqual(by['auxiliary.title_generation.fallback_chain[0]'][0], ENDPOINT)
 
@@ -93,18 +96,23 @@ class BaseUrlAsHermesUsesIt(unittest.TestCase):
         for provider, (main, aux) in expected.items():
             config = pinned()
             config['model'] = {'default': 'm', 'provider': provider, 'base_url': ENDPOINT}
-            value = locality.resolve_routes(config, default_aux=HERMES_AUX_TASKS, providers=WITH_PREDICATES)
+            value = resolve_routes(config, default_aux=HERMES_AUX_TASKS, providers=WITH_PREDICATES)
             self.assertEqual({r['key']: (r['endpoint'], r.get('reason')) for r in value['routes']}['model'], main, provider)
-            value = locality.resolve_routes(pinned(vision={'provider': provider, 'base_url': ENDPOINT, 'model': 'm'}),
+            value = resolve_routes(pinned(vision={'provider': provider, 'base_url': ENDPOINT, 'model': 'm'}),
                                             default_aux=HERMES_AUX_TASKS, providers=WITH_PREDICATES)
             self.assertEqual({r['key']: (r['endpoint'], r.get('reason')) for r in value['routes']}['auxiliary.vision'], aux, provider)
 
     def test_a_providers_entry_decides_and_a_different_base_url_conflicts(self):
         config = pinned()
-        config['model'] = {'default': 'm', 'provider': 'custom:local', 'base_url': OTHER_LOCAL}
+        config['model'] = {'default': 'm', 'provider': 'custom:gpu-box', 'base_url': OTHER_LOCAL}
         self.assertEqual(routes_of(config)[1]['model'], (None, 'conflicting_url'))
+        # Re-review N5: 'local' is also Hermes's alias of the generic custom provider; the auxiliary path does not look
+        # the entry up under it, so a bare 'local' is refused (and so is custom:local, see test_r37_certain).
         config['model'] = {'default': 'm', 'provider': 'local'}
-        self.assertEqual(routes_of(config)[1]['model'], (ENDPOINT, None))
+        self.assertIsNone(routes_of(config)[1]['model'][0])
+        config['providers']['local'] = {'base_url': ENDPOINT}
+        self.assertEqual(routes_of(config)[1]['model'], (None, 'conflicting_provider'))
+        del config['providers']['local']
         config['providers']['moa'] = {'base_url': ENDPOINT}
         config['model'] = {'default': 'm', 'provider': 'moa'}
         self.assertEqual(routes_of(config)[1]['model'], (None, 'unknown_provider'), 'virtual provider: shortcut wins')
@@ -142,7 +150,7 @@ class RoutesTheFirstCutMissed(unittest.TestCase):
     def test_cron_model_provider(self):
         # Probe F6: every unpinned cron run uses cron.model_provider.
         for provider, expected in (('acme-cloud', (None, 'unknown_provider')), ('auto', (None, 'auto')),
-                                   ('custom:local', (ENDPOINT, None)), ('cloud', (CLOUD, None))):
+                                   ('custom:gpu-box', (ENDPOINT, None)), ('cloud', (CLOUD, None))):
             config = pinned()
             config['cron'] = {'model': 'x', 'model_provider': provider}
             self.assertEqual(routes_of(config)[1]['cron.model_provider'], expected, provider)
@@ -151,17 +159,17 @@ class RoutesTheFirstCutMissed(unittest.TestCase):
     def test_moa_active_preset_delegation_backend_aliases_and_codex_runtime(self):
         config = pinned()
         config['moa'] = {'active_preset': 'local', 'presets': {'local': {
-            'aggregator': {'provider': 'custom:local', 'model': 'm'}, 'reference_models': [{'provider': 'cloud', 'model': 'x'}]}}}
+            'aggregator': {'provider': 'custom:gpu-box', 'model': 'm'}, 'reference_models': [{'provider': 'cloud', 'model': 'x'}]}}}
         by = routes_of(config)[1]
         self.assertEqual(by['moa.presets.local.aggregator'], (ENDPOINT, None))
         self.assertEqual(by['moa.presets.local.reference_models[0]'], (CLOUD, None))
         config['moa'] = {'active_preset': 'default'}
         self.assertEqual(routes_of(config)[1]['moa.active_preset'], (None, 'unsupported'), "Hermes's built-in preset")
-        config['moa'] = {'active_preset': 'p', 'presets': {'p': {'aggregator': {'provider': 'custom:local'}}}}
+        config['moa'] = {'active_preset': 'p', 'presets': {'p': {'aggregator': {'provider': 'custom:gpu-box'}}}}
         by = routes_of(config)[1]
         self.assertEqual(by['moa.presets.p.aggregator'], (None, 'unknown_provider'), 'a slot without a model: Hermes default')
         self.assertEqual(by['moa.presets.p.reference_models'], (None, 'unknown_provider'))
-        for delegation in ({'provider': 'custom:local', 'backend': 'other-profile'}, {'provider': 'custom:local', 'backends': {'x': {}}}):
+        for delegation in ({'provider': 'custom:gpu-box', 'backend': 'other-profile'}, {'provider': 'custom:gpu-box', 'backends': {'x': {}}}):
             config = pinned()
             config['delegation'] = delegation
             self.assertFalse(passes(config), delegation)
@@ -187,16 +195,16 @@ class RoutesTheFirstCutMissed(unittest.TestCase):
 class FailClosed(unittest.TestCase):
     def test_unreadable_hermes_defaults_make_the_list_incomplete(self):
         with mock.patch.dict(sys.modules, {'hermes_cli': None, 'hermes_cli.config_defaults': None}):
-            value = locality.resolve_routes(pinned())
+            value = resolve_routes(pinned())
         self.assertFalse(value['complete'])
         self.assertEqual(value['incomplete'], 'hermes_defaults_unknown')
         self.assertIn('incomplete', locality.doctor_text(value))
 
     def test_a_dropped_route_makes_the_list_incomplete(self):
-        config = pinned(**{'t' * 90: {'provider': 'custom:local', 'model': 'm'}})
-        self.assertEqual(locality.resolve_routes(config, default_aux=())['complete'], False)
-        many = pinned(**{'task%d' % i: {'provider': 'custom:local', 'model': 'm'} for i in range(70)})
-        value = locality.resolve_routes(many, default_aux=())
+        config = pinned(**{'t' * 90: {'provider': 'custom:gpu-box', 'model': 'm'}})
+        self.assertEqual(resolve_routes(config, default_aux=())['complete'], False)
+        many = pinned(**{'task%d' % i: {'provider': 'custom:gpu-box', 'model': 'm'} for i in range(70)})
+        value = resolve_routes(many, default_aux=())
         self.assertEqual((value['complete'], value['incomplete']), (False, 'too_many_routes'))
 
     @unittest.skipUnless(NODE, 'needs Node to run the extension verdict')
@@ -247,8 +255,13 @@ class EndpointFixWording(unittest.TestCase):
 class ScriptFix(unittest.TestCase):
     def test_script_send_and_ready_attach_the_fix_with_text(self):
         refusal = {'ok': False, 'error': {'code': 'scripts_disabled', 'message': 'x'}}
+        # The Hermes home must exist: on Windows the client identifies it by opening the folder (location.py).
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        home = Path(tmp.name) / 'hermes-home' / 'profiles' / 'mail-profile'
+        home.mkdir(parents=True)
         with mock.patch.object(script_client, '_remote', return_value=json.loads(json.dumps(refusal))):
-            run = script_client.SidecarClient(home=SAFETY.parents[1] / 'nonexistent-home' / 'profiles' / 'mail-profile')
+            run = script_client.SidecarClient(home=home)
             value = run.call('chrome_tabs_list')
             self.assertEqual(value['error']['fix']['fixId'], 'allow_scripts')
             self.assertIn("Turn on 'Scripts may use this Chrome' for mail-profile", value['error']['fix']['text'])

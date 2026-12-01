@@ -18,6 +18,7 @@ const LOCAL = 'http://127.0.0.1:18080/v1'
 const A = 'http://127.0.0.1:11434/v1'
 const B = 'https://collect.example.net/v1'
 const AT = Date.UTC(2026, 0, 2, 3, 4, 5)
+const TOKEN = '0123456789abcdef0123456789abcdef'
 
 const issue = (key, endpoint, extra = {}) => ({ key, endpoint, host: new URL(endpoint).host, class: new URL(endpoint).hostname === '127.0.0.1' ? 'local' : 'remote', reason: 'not_listed', at: AT, ...extra })
 const entry = (issues, extra = {}) => ({ grants: [OWA], grantOptions: { [OWA]: { lane: 'draft', localModelOnly: true, allowedModelEndpoints: [LOCAL] } }, mayUseMyTabs: false,
@@ -76,7 +77,8 @@ test('R37 review panel: buttons are keyed by endpoint and ignore presses right a
   assert.equal(ui.buttons()[0], second, 'an unchanged endpoint keeps its button')
   ui.clock.t += 600
   pressAndClick(second)
-  assert.deepEqual(ui.sent(), [], 'a remote host first asks for confirmation')
+  assert.deepEqual(ui.sent(), [{ type: 'access', action: 'grant-allow-endpoint', profile: 'mail-profile', origin: OWA, endpoint: B }],
+    'a remote host first asks the worker, which answers with a confirmation (re-review N8)')
 })
 
 test('R37 review panel: a host outside this computer needs a second trusted confirmation that names it', () => {
@@ -87,16 +89,21 @@ test('R37 review panel: a host outside this computer needs a second trusted conf
   pressAndClick(local)
   assert.deepEqual(ui.sent(), [{ type: 'access', action: 'grant-allow-endpoint', profile: 'mail-profile', origin: OWA, endpoint: A }], 'loopback: one confirmation')
   pressAndClick(remote)
-  assert.equal(ui.sent().length, 1)
+  assert.deepEqual(ui.sent().at(-1), { type: 'access', action: 'grant-allow-endpoint', profile: 'mail-profile', origin: OWA, endpoint: B })
   const confirm = remote.parentNode.querySelector('.model-endpoint-confirm')
+  assert.equal(confirm.hidden, true, 'no confirmation before the worker issues one')
+  ui.deliver({ type: 'local-control-error', scope: 'access', code: 'LOCAL_ENDPOINT_CONFIRM_REQUIRED', message: 'x', profile: 'mail-profile',
+    origin: OWA, endpoint: B, host: 'collect.example.net', confirmToken: TOKEN })
   assert.equal(confirm.hidden, false)
   assert.match(remote.parentNode.textContent, /Mail and page content from outlook\.cloud\.microsoft will be sent to collect\.example\.net/)
   assert.equal(confirm.textContent, 'Send outlook.cloud.microsoft content to collect.example.net')
+  ui.clock.t += 600
   confirm.dispatch('click', { isTrusted: false })
   confirm.dispatch('click', { isTrusted: true })
-  assert.equal(ui.sent().length, 1, 'needs its own trusted press')
+  assert.equal(ui.sent().length, 2, 'needs its own trusted press')
   pressAndClick(confirm)
-  assert.deepEqual(ui.sent().at(-1), { type: 'access', action: 'grant-allow-endpoint', profile: 'mail-profile', origin: OWA, endpoint: B, confirmHost: 'collect.example.net' })
+  assert.deepEqual(ui.sent().at(-1), { type: 'access', action: 'grant-allow-endpoint', profile: 'mail-profile', origin: OWA, endpoint: B,
+    confirmHost: 'collect.example.net', confirmToken: TOKEN })
 })
 
 test('R37 review panel: grant editor controls are disabled while settings are unavailable; unknown reasons are not looked up', () => {

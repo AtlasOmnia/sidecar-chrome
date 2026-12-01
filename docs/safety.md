@@ -927,43 +927,74 @@ long or unusual task, preset or alias name), also makes it incomplete. An incomp
 
 #### How Sidecar resolves a route (0.4.6)
 
-A `base_url` decides a route's endpoint only where Hermes itself sends the call there; anything else is refused with a
-reason. Traced in `hermes-agent` v0.23.5:
+Sidecar accepts a route only when it is certain where Hermes sends it, and refuses everything ambiguous with a reason
+and a fix (0.4.6 re-review: it no longer mirrors Hermes rule by rule). The rules were traced in `hermes-agent`
+**v0.23.5** (the only traced version; `/sidecar-chrome doctor` warns when the running Hermes is another version) and
+are checked against Hermes's own resolvers by `tests/test_r37_differential.py`: on a corpus of every registry
+provider, every alias, custom entries by key, display name and the legacy list, disabled entries, explicit auxiliary
+branches, `base_url` variants, cron and fallback routes, every route Sidecar resolves goes to the same host in Hermes
+(`resolve_runtime_provider()` for the main model, cron and fallbacks, `resolve_provider_client()` for an auxiliary
+task), and every other route is refused.
 
 - **Main model, no provider.** A `model.base_url` is used (`hermes_cli/runtime_provider.py:1197`
   `_local_endpoint_bypass`), except on `openrouter.ai`, `anthropic.com` or `openai.com` hosts, where Hermes resolves the
   provider automatically (`runtime_provider.py:1108`): refused as `auto`.
-- **`custom`, `ollama`, `vllm`.** The `base_url` is used (`runtime_provider.py:104`
-  `_config_base_url_trustworthy_for_bare_custom`, `agent/auxiliary_client.py:549` `_LOCAL_SERVER_ALIASES`). `llamacpp`
-  is not: the main model then runs Hermes's managed llama.cpp server (`hermes_cli/runtime_provider_custom.py:876`).
-- **A name with a `providers:` entry** (or `custom:<name>`). The entry's URL is the endpoint; for the main model Hermes
-  ignores `model.base_url` there (`runtime_provider_custom.py:889`) while an auxiliary task's own `base_url` wins, so a
-  `base_url` that differs from the entry is refused (`conflicting_url`). `custom:<name>` without an entry is
-  `unknown_provider`.
-- **A Hermes built-in provider** (0.4.6 regression fix). Sidecar reads Hermes's own provider registry at runtime
+- **`custom`, `ollama`, `vllm` with a `base_url`.** The `base_url` is used (`runtime_provider.py:104`
+  `_config_base_url_trustworthy_for_bare_custom`, `agent/auxiliary_client.py:549` `_LOCAL_SERVER_ALIASES`), unless a
+  custom entry answers to that name: then `conflicting_provider` (Hermes's main model takes the entry, an auxiliary
+  task the `base_url`). Other names Hermes maps to the generic custom provider (`local`, `llamacpp`, `llama.cpp`,
+  `llama-cpp`) are refused, and so is `custom:local` (the auxiliary path turns it into the generic custom provider, found
+  by the differential test): name the entry something Hermes does not know, such as `custom:gpu-box`.
+- **Custom entries.** Sidecar looks a name up the way Hermes does (`runtime_provider_custom.py:261-312`
+  `_match_new_style_provider`, `_match_legacy_custom_provider`; `hermes_cli/providers.py:521-543`
+  `custom_provider_aliases`): `providers:` entries by key and by display `name:`, lower-cased with spaces as hyphens and
+  with or without `custom:`, and the legacy `custom_providers:` list by `name:` / `provider_key`. Every matching entry
+  counts, not only the first: an entry with `enabled: false` (or any value other than a clear yes) refuses the route
+  (`disabled_provider`), entries that name different URLs (or an entry whose `api`, `url` and `base_url` disagree,
+  `runtime_provider_custom.py:165` `_entry_url`) are `conflicting_url`, and a route `base_url` that differs from the
+  entry is `conflicting_url`. A `custom_providers:` value that is not a list is `unsupported` (Hermes skips it on some
+  paths only). `custom:<name>` without an entry is `unknown_provider`; `custom:<name>` where `<name>` is a Hermes
+  provider name (`custom:openrouter`, `custom:claude`) is `conflicting_provider`: Hermes's auxiliary path strips the
+  prefix (`auxiliary_client.py:572` `_normalize_aux_provider`) and may take the built-in.
+- **A Hermes built-in provider, by its canonical id only.** Sidecar reads Hermes's own registry at runtime
   (`locality.hermes_catalog`): the built-in rows of `hermes_cli/auth.py:244-247` (`PROVIDER_REGISTRY` restricted to
   `BUILTIN_PROVIDER_IDS`, read raw so no plugin can rewrite them), the bundled provider profiles
   (`providers/__init__.py:905` `bundled_profiles`), the aliases (`auth.py:1420` `_PROVIDER_ALIASES` and each profile's
   own), `hermes_constants.py:1437` `OPENROUTER_BASE_URL` and `runtime_provider_custom.py:798` `_DIRECT_API_BASE_URLS`.
-  No endpoint is hard-coded in Sidecar. A `base_url` is applied only where Hermes applies it:
+  No endpoint is hard-coded in Sidecar. An alias (`codex`, `claude`, `grok`, `google`, `or`, ...) or the id spelt
+  differently (`DeepSeek`) is refused as `provider_alias`, and doctor names the canonical id to use: Hermes honours
+  `model.base_url` and custom entries differently for an alias (`runtime_provider.py:235-241,372-378`,
+  `auxiliary_client.py:3023`, `runtime_provider_custom.py:218-232`). A custom entry that answers to the id other than an
+  entry under exactly that key (by `name:`, another spelling of the key, `custom:<id>`, the legacy list) is
+  `conflicting_provider`: Hermes ignores it for the canonical id on some paths (`builtin_named_entries`) and not on
+  others.
 
-  | Provider (aliases) | Endpoint | `base_url` | Hermes source |
+  | Provider | Endpoint | `base_url` | Hermes source |
   |---|---|---|---|
-  | `openai-codex` (`codex`, `chatgpt`) | `https://chatgpt.com/backend-api/codex` | equal to the endpoint: accepted; different: `conflicting_url` (a pooled credential uses `model.base_url`, the stored login does not) | `auth_constants.py:74`, `auth.py:180`, `runtime_provider.py:609` `_pool_entry_mode_and_url`, `auth_codex.py:71,93` |
-  | `xai-oauth`, `qwen-oauth` | `https://api.x.ai/v1`, `https://portal.qwen.ai/v1` | as `openai-codex` (stricter than Hermes, which ignores it) | `auth.py:182-185`, `auth_xai.py:410`, `auth_qwen.py:114`, `runtime_provider.py:950` |
-  | `anthropic` (`claude`, `claude-code`) | `https://api.anthropic.com` | main model: used only when Hermes's `_anthropic_base_url_override_ok` accepts it, else `api.anthropic.com` (a stale local URL is never the endpoint); auxiliary: `_is_anthropic_compatible_host` decides, a rejected one is `conflicting_url` (Hermes builds no client) | `runtime_provider.py:395-409`, `agent/auxiliary_client.py:1052`, `:3002-3040` `_try_anthropic` |
-  | `openrouter` (`or`) | `https://openrouter.ai/api/v1` | main model: a mirror not on openrouter.ai is the endpoint, another openrouter.ai URL is `conflicting_url` (the credential pool keeps its own); auxiliary: the task's `base_url` | `runtime_provider_backends.py:116-143`, `runtime_provider.py:678`, `auxiliary_client.py:2272-2288` |
-  | `openai` | `https://api.openai.com/v1` | main model: ignored; auxiliary: the task's `base_url` | `runtime_provider_custom.py:798-815` `expand_direct_api_alias`, `auxiliary_client.py:6016-6019` |
-  | `api_key` built-ins with a fixed URL (`openai-api`, `deepseek`, `xai`/`grok`, `gemini`/`google`, `huggingface`, `nvidia`, ...) | the registry URL | main model: `model.base_url` is the endpoint; any other route: a different `base_url` is `conflicting_url` (the auxiliary client may rewrite it) | `runtime_provider.py:1076-1090`, `auth.py:2203`, `auxiliary_client.py:5077`, `plugins/model-providers/google/api_key.py:108-111` |
+  | `openai-codex` | `https://chatgpt.com/backend-api/codex` | equal to the endpoint: accepted; different: `conflicting_url` (a pooled credential uses `model.base_url`, the stored login does not) | `auth_constants.py:74`, `auth.py:180`, `runtime_provider.py:609` `_pool_entry_mode_and_url`, `auth_codex.py:71,93` |
+  | `xai-oauth`, `qwen-oauth` | `https://api.x.ai/v1`, `https://portal.qwen.ai/v1` | as `openai-codex` | `auth.py:182-185`, `auth_xai.py:410`, `auth_qwen.py:114`, `runtime_provider.py:950` |
+  | `anthropic` | `https://api.anthropic.com` | main model: used only when Hermes's `_anthropic_base_url_override_ok` accepts it, else `api.anthropic.com` (a stale local URL is never the endpoint); auxiliary: `_is_anthropic_compatible_host` decides, a rejected one is `conflicting_url` (Hermes builds no client); with no task `base_url` the main model's applies only when `model.provider` is literally `anthropic` | `runtime_provider.py:395-409`, `agent/auxiliary_client.py:1052`, `:3002-3040` `_try_anthropic` |
+  | `openrouter` | `https://openrouter.ai/api/v1` | main model: a mirror not on openrouter.ai is the endpoint, another openrouter.ai URL is `conflicting_url` (the credential pool keeps its own); auxiliary: the task's `base_url` | `runtime_provider_backends.py:116-143`, `runtime_provider.py:678`, `auxiliary_client.py:2272-2288` |
+  | `openai` | `https://api.openai.com/v1` | main model: ignored; auxiliary: the task's `base_url`; any custom entry for it: `conflicting_provider` | `runtime_provider_custom.py:798-815` `expand_direct_api_alias`, `auxiliary_client.py:6016-6019` |
+  | `api_key` built-ins with a fixed URL (`openai-api`, `deepseek`, `xai`, `gemini`, `huggingface`, `nvidia`, ...) | the registry URL | main model: `model.base_url` is the endpoint; any other route: a different `base_url` is `conflicting_url` (the auxiliary client may rewrite it) | `runtime_provider.py:1076-1090`, `auth.py:2203`, `auxiliary_client.py:5077`, `plugins/model-providers/google/api_key.py:108-111` |
   | `nous`, `kimi-coding`, `zai`, `minimax`, `minimax-oauth`, `bedrock`, `vertex`, `azure-foundry`, `lmstudio`, `actual`, OpenCode, ... | none | `dynamic_endpoint`: the URL depends on the account, key, region or request, or Hermes rewrites it | `auth.py:2195` `_API_KEY_BASE_URL_RESOLVERS`, `runtime_provider.py:503` `_finalize_base_url`, `providers/base.py:650` `runtime_base_url`, `agent/auxiliary_openai_url.py:30` `_to_openai_base_url` |
 
-  A `providers:` entry under the built-in's own key with a URL replaces the built-in; a tuning-only block (no URL) keeps
-  it (`runtime_provider_custom.py:235` `builtin_named_entries`, `:345`); its `api`, `url` and `base_url` must agree
-  (`:165` `_entry_url`). `moa` is virtual and resolves before any entry (`runtime_provider.py:1174`): `unknown_provider`.
-  A name Hermes has no built-in for (a third-party provider plugin, a typo) is `unknown_provider`, and so is every
-  built-in on a profile that installs its own model-provider plugins (`providers/__init__.py:524,535`: such a plugin can
-  replace a built-in for that profile). Without Hermes's registry (Hermes not importable) a profile that names a
-  built-in provider is incomplete and refused.
+  A `providers:` entry under exactly the built-in's id with a URL replaces the built-in on the **main model**
+  (`runtime_provider_custom.py:235` `builtin_named_entries`, `:345`) and on an **auxiliary task** whose id has no
+  explicit branch. Hermes's auxiliary path has its own branch for `openrouter`, `nous`, `openai-codex` and `xai-oauth`
+  and never consults a `providers:` entry for them (`agent/auxiliary_client.py:5207-5214,5289-5302`), so on an
+  auxiliary task such an entry is `conflicting_provider`. On every other route (fallbacks, cron, delegation, MoA, model
+  aliases) an entry that replaces a built-in is `conflicting_provider`, and a built-in is accepted only at its registry
+  URL: Hermes resolves these through `resolve_runtime_provider(requested=...)` (`cron/scheduler.py:1703-1726` `_resolve_job_runtime`,
+  `hermes_cli/fallback_config.py:57` `fallback_entry_runtime_kwargs`), where the route's own `base_url` or the main model's
+  may apply, so either one that differs from the registry URL is `conflicting_url`. `cron.model_provider` equal to the
+  main model's provider resolves as the main model. A tuning-only block (no URL) under the exact id keeps the built-in.
+  `moa` is virtual and resolves before any entry (`runtime_provider.py:1174`): `unknown_provider`. A name Hermes has no
+  built-in for (a third-party provider plugin, a typo) is `unknown_provider`, and so is every built-in on a profile
+  that installs its own model-provider plugins (`providers/__init__.py:524,535,551-585`; manifests are parsed as YAML,
+  and one that cannot be read or parsed counts as a provider plugin). Without Hermes's registry (Hermes not
+  importable) only `custom`, `ollama` and `vllm` with a `base_url` resolve; any other name (including `custom:<name>`,
+  whose name could be a Hermes provider) makes the list incomplete and refused.
 - **Auxiliary task with a `base_url` and no provider.** Hermes uses it only with an `api_key`; without one it uses
   `auto` (`agent/auxiliary_client.py:6033-6042`). Sidecar accepts a literal `api_key` only (a `key_env` or `${VAR}` key is
   not visible): otherwise `auto`.
@@ -972,13 +1003,17 @@ reason. Traced in `hermes-agent` v0.23.5:
   `custom`, that becomes bare `custom` and can fall through to cloud API keys: refused (`main_not_pinned`). The safe pin
   is the main model's own setting: `provider: custom:<name>` with a `providers:` entry (or `provider: custom` with the
   same `base_url`).
-- **Delegation with a `base_url`.** Used directly when the provider is empty or `custom`
-  (`tools/delegate_tool_config.py:502`); `auto` stays refused.
+- **Delegation and model aliases with a `base_url`.** Used directly when the provider is empty or `custom`
+  (`tools/delegate_tool_config.py:502`, `hermes_cli/model_switch.py` `_load_direct_aliases`); `auto` stays refused.
+  `model.aliases` entries are checked as strings (`provider/model`) and as mappings (provider defaulting to the main
+  model's, then `custom`).
 
 When the check refuses, `model_not_allowed` keeps its code and its first `routeKey`, and adds `routes`: every failing
 route (up to 32, never dropped) by key, why it failed (`not_listed`, or why it has no endpoint: `auto`, `bare_model`,
 `no_provider`, `unknown_provider`, `no_url`, `invalid_url`, `external_memory`, `conflicting_url`, `main_not_pinned`,
-`unsupported`, `dynamic_endpoint`) and its class: `local` (an endpoint on this computer: `localhost`, `127.0.0.0/8`, `::1`) or `remote`.
+`unsupported`, `dynamic_endpoint`, `provider_alias`, `conflicting_provider`, `disabled_provider`) and its class: `local`
+(an endpoint on this computer: `localhost`, `127.0.0.0/8`, `::1`; not `*.localhost`, which only some resolvers map to
+loopback) or `remote`.
 The model never gets a host: internal host names stay out of the conversation. `chrome_mail_ready` reports the same list
 as `modelRoutes`. The hosts go to the person only: `/sidecar-chrome doctor` lists every checked route by name with its
 host or reason, and the side panel lists the refused routes with their full endpoint.
@@ -986,9 +1021,12 @@ host or reason, and the side panel lists the refused routes with their full endp
 The side panel shows the refused routes of the last refusal of that profile (memory only, kept 10 minutes, with the
 time of the refusal) in their own box under the grant, outside the lane and mail options. Each refused endpoint has its
 own row and button, **Allow <host> (<endpoint>) for <site>**, keyed by endpoint (a button never changes meaning), which
-ignores presses for 500 ms after the list changes. The button needs the same trusted press and click as **Save
-options**; an endpoint outside this computer then needs a second trusted confirmation that names the host and says mail
-content from that site will be sent there (the worker refuses it without that confirmation). The worker adds exactly
+ignores presses for 500 ms after any layout change on the page (any profile's list, a confirmation appearing; a
+repeated identical refusal only updates its time). The button needs the same trusted press and click as **Save
+options**; for an endpoint outside this computer the worker answers with a one-time confirmation token bound to the
+profile, site and endpoint (valid two minutes, used once), and the panel then shows a second confirmation that names
+the host and says mail content from that site will be sent there; it ignores presses for its own 500 ms, and the
+worker adds the endpoint only with that token and host back. The worker adds exactly
 that endpoint, only one a refused route of that profile used on a page the grant covers, and logs the protected entry
 `model endpoint allowed` with the endpoint's host. The record is dropped when a check of that profile passes on a page
 the same grant covers, on unlink, unpairing, grant removal or options change, and when the broker disconnects. A route

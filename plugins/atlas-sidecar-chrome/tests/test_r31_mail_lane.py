@@ -17,6 +17,7 @@ from unittest import mock
 from .helpers import plugin
 from . import test_integration as integration   # module imports: their test classes are not collected twice
 from . import test_plugin as plugin_tests
+from .provider_fixture import CATALOG, resolve_routes
 from sidecar_chrome_test_plugin import broker as broker_module
 from sidecar_chrome_test_plugin import cron_support, locality
 from sidecar_chrome_test_plugin.catalog import BY_NAME, TOOLS, validate
@@ -67,7 +68,7 @@ def verdict(routes, allowed):
 
 class Routes(unittest.TestCase):
     def test_mail_profile_shaped_config_resolves_every_route_to_the_tunnel(self):
-        value = locality.resolve_routes(mail_profile_shaped(), default_aux=())
+        value = resolve_routes(mail_profile_shaped(), default_aux=())
         self.assertTrue(value['complete'])
         keys = [r['key'] for r in value['routes']]
         self.assertEqual(keys[0], 'model')
@@ -77,14 +78,14 @@ class Routes(unittest.TestCase):
         self.assertNotIn('not-a-real-key', json.dumps(value))
 
     def test_unset_default_aux_tasks_are_provider_auto_and_unresolved(self):
-        value = locality.resolve_routes(mail_profile_shaped(), default_aux=('review', 'voice_chat', 'vision'))
+        value = resolve_routes(mail_profile_shaped(), default_aux=('review', 'voice_chat', 'vision'))
         by = {r['key']: r['endpoint'] for r in value['routes']}
         self.assertIsNone(by['auxiliary.review'])
         self.assertIsNone(by['auxiliary.voice_chat'])
         self.assertEqual(by['auxiliary.vision'], ENDPOINT)
 
     def test_cloud_auto_unknown_and_malformed_routes_have_no_endpoint(self):
-        by = {r['key']: r['endpoint'] for r in locality.resolve_routes(mixed_profile_shaped(), default_aux=())['routes']}
+        by = {r['key']: r['endpoint'] for r in resolve_routes(mixed_profile_shaped(), default_aux=())['routes']}
         # 0.4.6: openai-codex resolves to Hermes's codex endpoint when Hermes's registry is available; never the local one.
         self.assertNotEqual(by['model'], ENDPOINT)
         self.assertIsNone(by['auxiliary.vision'])
@@ -95,19 +96,19 @@ class Routes(unittest.TestCase):
         aux['fallback_providers'] = ['acme-cloud']
         aux['memory'] = {'provider': 'honcho'}
         aux['smart_model_routing'] = {'enabled': True, 'cheap_model': {'provider': 'acme-cloud', 'model': 'x'}}
-        by = {r['key']: r['endpoint'] for r in locality.resolve_routes(aux, default_aux=())['routes']}
+        by = {r['key']: r['endpoint'] for r in resolve_routes(aux, default_aux=())['routes']}
         for key in ('auxiliary.vision', 'auxiliary.mcp', 'auxiliary.monitor', 'fallback_providers[0]', 'memory.provider', 'smart_model_routing.cheap_model'):
             self.assertIsNone(by[key], key)
         # 0.4.6: an unreadable config says why the list is incomplete, and an unresolved route says why (R37).
-        self.assertEqual(locality.resolve_routes(None), {'complete': False, 'routes': [], 'incomplete': 'unreadable'})
-        self.assertEqual(locality.resolve_routes({'model': 'bare-name'}, default_aux=())['routes'][0], {'key': 'model', 'endpoint': None, 'reason': 'bare_model'})
+        self.assertEqual(resolve_routes(None), {'complete': False, 'routes': [], 'incomplete': 'unreadable'})
+        self.assertEqual(resolve_routes({'model': 'bare-name'}, default_aux=())['routes'][0], {'key': 'model', 'endpoint': None, 'reason': 'bare_model'})
 
     def test_delegation_without_its_own_provider_inherits_the_main_route(self):
         config = mail_profile_shaped(delegation={'provider': '', 'model': ''})
-        by = {r['key']: r['endpoint'] for r in locality.resolve_routes(config, default_aux=())['routes']}
+        by = {r['key']: r['endpoint'] for r in resolve_routes(config, default_aux=())['routes']}
         self.assertEqual(by['delegation'], ENDPOINT)
         config = mail_profile_shaped(delegation={'provider': 'auto'})
-        by = {r['key']: r['endpoint'] for r in locality.resolve_routes(config, default_aux=())['routes']}
+        by = {r['key']: r['endpoint'] for r in resolve_routes(config, default_aux=())['routes']}
         self.assertIsNone(by['delegation'])
 
     def test_endpoint_normalization_is_exact_not_a_locality_guess(self):
@@ -121,7 +122,7 @@ class Routes(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             home = Path(tmp)
             (home / 'config.yaml').write_text(yaml.safe_dump(mail_profile_shaped()), encoding='utf-8')
-            routes = locality.ProfileRoutes(home, default_aux=())
+            routes = locality.ProfileRoutes(home, default_aux=(), providers=CATALOG)
             first = routes.current()
             self.assertEqual({r['endpoint'] for r in first['routes']}, {ENDPOINT})
             self.assertRegex(first['hash'], r'^[0-9a-f]{16}$')
@@ -145,15 +146,15 @@ class Routes(unittest.TestCase):
 @unittest.skipUnless(NODE, 'needs Node to run the extension verdict')
 class ExtensionVerdict(unittest.TestCase):
     def test_mail_profile_shaped_allowed_only_with_its_endpoint_listed(self):
-        routes = locality.resolve_routes(mail_profile_shaped(), default_aux=())
+        routes = resolve_routes(mail_profile_shaped(), default_aux=())
         self.assertEqual(verdict(routes, [ENDPOINT]), {'ok': True})
         self.assertEqual(verdict(routes, [ENDPOINT + '/']), {'ok': False, 'routeKey': 'model', 'reason': 'not_allowed'},
                          'the allowlist is compared exactly; the panel normalizes it on save')
         self.assertEqual(verdict(routes, [])['ok'], False)
 
     def test_cloud_shaped_and_auto_aux_are_refused_naming_the_route(self):
-        self.assertEqual(verdict(locality.resolve_routes(mixed_profile_shaped(), default_aux=()), [ENDPOINT])['routeKey'], 'model')
-        routes = locality.resolve_routes(mail_profile_shaped(), default_aux=('review',))
+        self.assertEqual(verdict(resolve_routes(mixed_profile_shaped(), default_aux=()), [ENDPOINT])['routeKey'], 'model')
+        routes = resolve_routes(mail_profile_shaped(), default_aux=('review',))
         self.assertEqual(verdict(routes, [ENDPOINT]), {'ok': False, 'routeKey': 'auxiliary.review', 'reason': 'not_allowed'})
         self.assertEqual(verdict({'complete': False, 'routes': []}, [ENDPOINT])['ok'], False)
 
