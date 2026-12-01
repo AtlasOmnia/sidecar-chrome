@@ -37,8 +37,9 @@ the setting that would allow them.
 - Still refused: every route that can receive content and is not on the grant's list, `auto` routes, unresolved routes,
   missing or incomplete route lists, uploads without the switch on unattended runs, and everything refused before.
 - Tests: new `test_r37_friction.py` (plugin), `r37-friction.test.js` (extension) and `access-ui.test.mjs` with a minimal
-  panel DOM (side panel). On the 0.4.5 code the new tests failed first: plugin 14 of 17 (the rest are guard tests that
-  already held; without the new table module the file does not import), extension 7 of 8, side panel 3 of 4. Two existing
+  panel DOM (side panel). On the 0.4.5 code the new tests failed first: plugin 13 of 17 with only the new table module
+  copied in (the 4 that pass exercise that module alone; without it the file does not import), extension 8 of 8, side
+  panel 3 of 4 (the passing one guards the existing trusted-press rule). Two existing
   assertions were widened for the new fields (`resolve_routes` result shape; the private-log key list now allows `fixId`
   and `fix`). Local suites only (macOS); no cross-platform CI and no live Chrome or real-site run for this candidate.
 

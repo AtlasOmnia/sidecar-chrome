@@ -682,6 +682,21 @@
         "pluginTreeSha256": "e7a4dc385dcb0b234f1f4915acc4acf0f8173d1468c3d29f542c45d262d90aca",
         "receiptSha256": "516d7bb76ff54144d59f58d4ffdec72721a17ca99a8e65d7a59db686ac73dae4"
       }
+    },
+    {
+      "id": "macos-0.4.6-r37-local-suites",
+      "date": "2026-12-01",
+      "platform": "macOS arm64 local Python 3.11/3.13 and Node suites; no Linux or Windows run.",
+      "result": "LOCAL SUITES PASS on a git-archive export of the code commit: Python 3.11 and 3.13 each 470 passed, 19 skipped, 227 subtests passed (471/18 in the checkout, where the release-manifest Git test runs); extension 1051/1051; side panel 47/47; vendor pins 3/3. New R37 tests failed first on 0.4.5: plugin 13/17 with only the new table module copied in, extension 8/8, side panel 3/4.",
+      "scope": "Friction fixes: model-route scope review (all routes stay checked except auxiliary.title_generation with enabled: false; aux fallback_chain now checked), failing-route list on model_not_allowed, chrome_mail_ready and doctor, panel Allow this endpoint for a refused route, Allow unattended uploads coupling and refusal text, error.fix on 25 refusal codes and in the decision log. Panel behaviour ran on the real panel scripts in a minimal Node DOM. NOT cross-platform CI, NOT an isolated Chrome for Testing or gateway run, NOT real-Outlook acceptance, NOT a security review or release. Evidence: docs/0.4.6-local-verification.md. No push, tag or install.",
+      "tested": {
+        "commit": "fe2cae64fabacfa783fb3b806c0753f4aca7bf6e",
+        "gitTree": "193bb95f5386e640dbca3e864c0c20ee46caeb6f",
+        "source": "Git-object export of the code commit and deterministic release packager (two builds, identical bytes). Final registration changes changelog, verification note, receipt and manifest metadata only.",
+        "extensionZipSha256": "ce19f898ef607bc403ff76f237413e5fb9523cae5ccb4ed0572ae68bbc77aa9e",
+        "pluginTreeSha256": "97a3027663c1c0686eb4be7aafe410cbcec053c9caa880ca4864702e5e935b1c",
+        "receiptSha256": "99a80295737a9875952393c3f12c1a4457307e3a388048af1225d0e56af9ba86"
+      }
     }
   ]
 }
