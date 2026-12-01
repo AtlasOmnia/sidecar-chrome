@@ -17,8 +17,7 @@ whether an address "looks local": a route Hermes would not send to exactly one k
 
 0.4.6 (review): there are no exemptions. Every route is checked because every one can receive conversation or tool
 output. A ``base_url`` decides the endpoint only where Hermes itself sends the call there (docs/safety.md, "How
-Sidecar resolves a route", cites the Hermes source for each case): the main model with no provider (unless the URL is a
-cloud host Hermes does not bypass), ``custom``, an entry under ``providers:`` (whose URL must match), the local-server
+Sidecar resolves a route", cites the Hermes source for each case): ``custom``, an entry under ``providers:`` (whose URL must match), the local-server
 aliases ``ollama`` / ``vllm``, an auxiliary route with a literal ``api_key``, and delegation.
 
 0.4.6 (re-review): Sidecar accepts a route only when it is certain where Hermes sends it, and refuses everything
@@ -62,7 +61,8 @@ REASONS = ('auto', 'bare_model', 'no_provider', 'unknown_provider', 'no_url', 'i
 REASON_TEXT = {
     'auto': 'automatic provider selection, which can fall back to other providers',
     'bare_model': 'a model name without a provider or base URL',
-    'no_provider': 'no provider or base URL',
+    'no_provider': ('no provider (set model.provider: custom for a base_url: without a provider Hermes can fall back to '
+                    'cloud providers it discovers)'),
     'unknown_provider': ('a provider Sidecar cannot place: virtual (moa), from a provider plugin (a profile with its own '
                          'model-provider plugins can replace any built-in), or a name neither Hermes nor providers: knows'),
     'no_url': 'a provider without a base URL',
@@ -679,9 +679,11 @@ class _Resolver:
         if url is None:
             return None, 'invalid_url'
         if kind == 'main':
-            # No provider: Hermes routes a non-cloud base_url through the OpenAI-compatible resolver; on a cloud host it
-            # resolves the provider automatically (runtime_provider.py _local_endpoint_bypass).
-            return (None, 'auto') if any(_host_matches(url, h) for h in _BYPASS_CLOUD_HOSTS) else (url, None)
+            # No provider: on a cloud host Hermes resolves the provider automatically (runtime_provider.py
+            # _local_endpoint_bypass). Elsewhere the main turn uses the base_url, but with no main provider Hermes's
+            # _discovery_chain_allowed('') keeps cloud discovery on for call_llm callers without a session and for the
+            # auxiliary fallback ladder (agent/auxiliary_client.py): refused (final check), set model.provider: custom.
+            return (None, 'auto') if any(_host_matches(url, h) for h in _BYPASS_CLOUD_HOSTS) else (None, 'no_provider')
         if kind == 'delegation':
             return url, None   # tools/delegate_tool_config.py: base_url with no provider is a direct endpoint
         # An auxiliary route needs a key with a bare base_url, else Hermes uses auto (auxiliary_client.py
@@ -723,15 +725,18 @@ class _Resolver:
         preset = _dict(preset)
         def slot(item):
             return isinstance(item, dict) and _text(item.get('provider')) and _text(item.get('model'))
+        def slot_route(item):
+            # hermes_cli/moa_config.py _clean_slot drops a slot's base_url and resolves the provider name alone.
+            return (None, 'unsupported') if _text(item.get('base_url')) else self.route(item)
         aggregator = preset.get('aggregator')
-        self.add(prefix + 'aggregator', self.route(aggregator) if slot(aggregator) else (None, 'unknown_provider'))
+        self.add(prefix + 'aggregator', slot_route(aggregator) if slot(aggregator) else (None, 'unknown_provider'))
         refs = preset.get('reference_models')
         refs = [refs] if isinstance(refs, dict) else refs if isinstance(refs, list) else []
         valid = [item for item in refs if slot(item)]
         if not valid:
             self.add(prefix + 'reference_models', (None, 'unknown_provider'))
         for index, item in enumerate(valid):
-            self.add('%sreference_models[%d]' % (prefix, index), self.route(item))
+            self.add('%sreference_models[%d]' % (prefix, index), slot_route(item))
 
     def resolve(self, default_aux=()):
         model = self.config.get('model')

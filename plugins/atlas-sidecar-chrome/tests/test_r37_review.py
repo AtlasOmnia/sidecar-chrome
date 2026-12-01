@@ -123,7 +123,8 @@ class BaseUrlAsHermesUsesIt(unittest.TestCase):
     def test_main_model_without_provider_and_local_server_aliases(self):
         config = pinned()
         config['model'] = {'default': 'm', 'base_url': ENDPOINT}
-        self.assertEqual(routes_of(config)[1]['model'], (ENDPOINT, None))
+        # Final check (final check #1): without model.provider Hermes keeps cloud discovery on: refused.
+        self.assertEqual(routes_of(config)[1]['model'], (None, 'no_provider'))
         config['model'] = {'default': 'm', 'base_url': 'https://api.openai.com/v1'}
         self.assertEqual(routes_of(config)[1]['model'], (None, 'auto'), 'cloud host: Hermes resolves the provider')
         for alias in ('ollama', 'vllm', 'custom'):

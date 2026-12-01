@@ -25,6 +25,7 @@ from urllib.parse import urlsplit
 HERE = Path(__file__).resolve().parent
 CASE = HERE / 'hermes_differential_case.py'
 LOCAL = 'http://127.0.0.1:18080/v1'
+LOCAL2 = 'http://127.0.0.1:18081/v1'
 REMOTE = 'https://proxy.example.com/v1'
 SAMPLE = ('deepseek', 'xai', 'gemini', 'anthropic', 'openrouter', 'openai', 'openai-codex', 'xai-oauth', 'nous', 'huggingface',
           'claude', 'codex', 'grok', 'google', 'or', 'hf', 'custom', 'custom:box', 'box', 'local', 'custom:local', 'ollama', 'vllm',
@@ -59,10 +60,12 @@ def _run(case, index, scratch):
 
 
 def _case(name, model, aux=None, providers=None, legacy=None, cron=None, fallback=None):
-    config = {'model': model}
+    # side_question is always a route (Sidecar checks it whether or not it is set): pinned here so that a case is only
+    # refused as a whole because of the routes it varies.
+    config = {'model': model, 'auxiliary': {'side_question': {'provider': 'custom', 'base_url': LOCAL, 'model': 'm'}}}
     probe = ['model']
     if aux is not None:
-        config['auxiliary'] = {'compression': aux}
+        config['auxiliary']['compression'] = aux
         probe.append('auxiliary.compression')
     if providers is not None:
         config['providers'] = providers
@@ -126,11 +129,36 @@ def corpus(catalog):
     for url in (LOCAL, 'https://api.openai.com/v1', 'https://openrouter.ai/api/v1', REMOTE):
         cases.append(_case('no provider %s' % url, {'default': 'm', 'base_url': url}, {'base_url': url, 'model': 'm', 'api_key': 'sk-test-1'}))
         cases.append(_case('no provider %s; aux without key' % url, {'default': 'm', 'base_url': url}, {'base_url': url, 'model': 'm'}))
+    # Hermes's call path (final check): a main model without a provider leaves cloud discovery on for call_llm callers
+    # without a session; an explicit main provider blocks it. The control cases below must stay listed and resolved.
+    local_chain = {'provider': 'custom', 'base_url': LOCAL, 'model': 'm', 'fallback_chain': [{'provider': 'custom', 'base_url': LOCAL2, 'model': 'm2'}]}
+    cases.append(_case('no provider local; aux local + local fallback_chain', {'default': 'm', 'base_url': LOCAL}, local_chain))
+    cases.append(_case('no provider local; aux openrouter', {'default': 'm', 'base_url': LOCAL}, {'provider': 'openrouter', 'model': 'm'}))
+    cases.append(_case('control custom main local; aux local + local fallback_chain',
+                       {'default': 'm', 'provider': 'custom', 'base_url': LOCAL}, local_chain))
+    cases.append(_case('control codex main; aux local + local fallback_chain',
+                       {'default': 'gpt-5.5', 'provider': 'openai-codex', 'base_url': 'https://chatgpt.com/backend-api/codex'}, local_chain))
     cases.append(_case('codex main + every route local', {'default': 'gpt-5.5', 'provider': 'openai-codex', 'base_url':
                                                           'https://chatgpt.com/backend-api/codex'},
                        {'provider': 'custom', 'base_url': LOCAL, 'model': 'm'}, providers={'gpu-box': {'base_url': LOCAL}},
                        cron='custom:gpu-box'))
     return cases
+
+
+CONTROLS = ('control custom main local; aux local + local fallback_chain', 'control codex main; aux local + local fallback_chain',
+            'codex main + every route local')
+
+
+def with_modes(cases):
+    """Every case once with all credentials; a case with an auxiliary route also with that route's own credential
+    withheld, and with only an OpenRouter key and a Nous Portal login present (neither configured)."""
+    out = []
+    for case in cases:
+        out.append(case)
+        if any(key.startswith('auxiliary.') for key in case['probe']):
+            for mode in ('withhold', 'extra'):
+                out.append(dict(case, mode=mode, name='%s [%s]' % (case['name'], mode)))
+    return out
 
 
 def host(url):
@@ -147,14 +175,40 @@ class AgainstHermesResolvers(unittest.TestCase):
             scratch = Path(tmp)
             (scratch / 'os-home').mkdir()
             (scratch / 'tmp').mkdir()
-            catalog = _run(None, 0, scratch)
-            cases = corpus(catalog)
+            try:
+                catalog = _run(None, 0, scratch)
+            except AssertionError as exc:
+                if 'ModuleNotFoundError' in str(exc) or 'ImportError' in str(exc):
+                    # A Hermes venv Python without PYTHONPATH finds hermes_cli but cannot import all of Hermes (F4).
+                    self.skipTest('Hermes is not fully importable: %s' % str(exc)[-200:])
+                raise
+            cases = with_modes(corpus(catalog))
             workers = max(2, min(8, (os.cpu_count() or 2)))
             with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
                 results = list(pool.map(lambda item: _run(item[1], item[0] + 1, scratch), enumerate(cases)))
-        counts = {'cases': len(cases), 'routes': 0, 'same_host': 0, 'sidecar_refuses': 0, 'hermes_sends_nothing': 0}
-        mismatches = []
+        counts = {'cases': len(cases), 'routes': 0, 'same_host': 0, 'sidecar_refuses': 0, 'hermes_sends_nothing': 0,
+                  'call_hosts': 0, 'call_listed': 0, 'call_case_refused': 0, 'call_nothing': 0}
+        mismatches, harness = [], []
         for result in results:
+            # Call path: every host Hermes reaches must be on Sidecar's route list, unless Sidecar refuses the
+            # profile (any refused route or an incomplete list refuses every page read).
+            listed = {host(v) for v in result['sidecar'].values() if not v.startswith('REFUSED:')}
+            refused = not result['complete'] or any(v.startswith('REFUSED:') for v in result['sidecar'].values())
+            for key, (call, ladder) in result.get('calls', {}).items():
+                if str(call).startswith('HARNESS '):
+                    harness.append((result['name'], key, call))
+                    continue
+                reached = ([call] if call and not str(call).startswith('ERROR ') else []) + [h for h in ladder if h]
+                if not reached:
+                    counts['call_nothing'] += 1
+                for url in reached:
+                    counts['call_hosts'] += 1
+                    if refused and result['name'].split(' [')[0] not in CONTROLS:
+                        counts['call_case_refused'] += 1
+                    elif host(url) in listed and not refused:
+                        counts['call_listed'] += 1
+                    else:
+                        mismatches.append((result['name'], key + ' (call path)', sorted(listed), url))
             for key, hermes in result['hermes'].items():
                 counts['routes'] += 1
                 sidecar = result['sidecar'].get(key, 'REFUSED:missing')
@@ -171,7 +225,9 @@ class AgainstHermesResolvers(unittest.TestCase):
             Path(report).write_text(json.dumps({'counts': counts, 'mismatches': mismatches, 'results': results}, indent=1),
                                     encoding='utf-8')
         print('differential: %s; mismatches %d' % (json.dumps(counts), len(mismatches)))
+        self.assertEqual(harness, [])
         self.assertEqual(mismatches, [])
+        self.assertGreater(counts['call_listed'], 100, 'the call path must actually be compared')
         self.assertGreater(counts['same_host'], 100, 'the corpus must actually compare resolved routes')
 
 

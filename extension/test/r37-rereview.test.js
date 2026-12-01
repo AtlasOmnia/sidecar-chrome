@@ -32,7 +32,8 @@ async function refusedWorker(endpoints = [CLOUD, OTHER]) {
   const allow = extra => f.gate.changeAccess({ type: 'access', action: 'grant-allow-endpoint', profile: 'moderation', origin: OWA, ...extra }, panelSender)
   const challenge = async endpoint => (await allow({ endpoint }).catch(error => error))
   const listed = () => f.stored.sidecarAgentAccess.profiles.moderation.grantOptions[OWA].allowedModelEndpoints
-  return { f, allow, challenge, listed }
+  const read = routes => f.run('chrome.mail.list', { tabId: tab.id }, { profile: 'moderation', caller: 'chat', modelRoutes: { complete: true, routes } })
+  return { f, allow, challenge, listed, read }
 }
 
 test('R37 re-review: a remote endpoint needs the one-time token the worker issued, with the host it names', async () => {
@@ -103,4 +104,16 @@ test('R37 re-review: the new route reasons reach the model and the panel unchang
   }
   const source = require('node:fs').readFileSync(path.join(ext, 'sidepanel', 'agent-access-ui.js'), 'utf8')
   for (const reason of ['provider_alias', 'conflicting_provider', 'disabled_provider', 'vision_fallback']) assert.match(source, new RegExp(`${reason}: '[^']+'`))
+})
+
+test('R37 final check: a wrong host spends the token, and clearing the refused routes revokes it (F5)', async () => {
+  const w = await refusedWorker()
+  const spent = (await w.challenge(CLOUD)).confirmToken
+  assert.equal((await w.allow({ endpoint: CLOUD, confirmHost: 'other.example.com', confirmToken: spent }).catch(e => e)).code, 'LOCAL_ENDPOINT_CONFIRM_REQUIRED')
+  assert.equal((await w.allow({ endpoint: CLOUD, confirmHost: 'api.example.com', confirmToken: spent }).catch(e => e)).code, 'LOCAL_ENDPOINT_CONFIRM_REQUIRED', 'spent by the wrong host')
+  const old = (await w.challenge(CLOUD)).confirmToken
+  await w.read([route('model', ENDPOINT)])   // a passing check clears the record
+  await assert.rejects(w.read([route('model', CLOUD), route('auxiliary.t1', OTHER)]), { code: 'LOCAL_ACTION_MODEL_NOT_ALLOWED' })
+  assert.equal((await w.allow({ endpoint: CLOUD, confirmHost: 'api.example.com', confirmToken: old }).catch(e => e)).code, 'LOCAL_ENDPOINT_CONFIRM_REQUIRED', 'revoked')
+  assert.deepEqual(w.listed(), [ENDPOINT])
 })

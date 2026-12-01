@@ -91,13 +91,17 @@ export function createAccessControls(chrome, { linkTimeoutMs = LINK_TIMEOUT_MS, 
     return token
   }
   function takeEndpointConfirmation(token, profile, origin, endpoint, host, confirmHost) {
-    if (typeof token !== 'string' || !/^[0-9a-f]{32}$/.test(token) || confirmHost !== host) return false
+    if (typeof token !== 'string' || !/^[0-9a-f]{32}$/.test(token)) return false
     const item = endpointConfirmations.get(token)
     if (!item) return false
-    endpointConfirmations.delete(token)
-    return item.expires > Date.now() && item.profile === profile && item.origin === origin && item.endpoint === endpoint
+    endpointConfirmations.delete(token)   // spent by any attempt, including one naming the wrong host (F5)
+    return confirmHost === host && item.expires > Date.now() && item.profile === profile && item.origin === origin && item.endpoint === endpoint
   }
-  const dropIssues = profile => { if (modelIssues.delete(profile)) emit('settings') }
+  const dropIssues = profile => {
+    // Final check F5: a profile's pending endpoint confirmations go with its refused-route record.
+    for (const [token, item] of endpointConfirmations) if (item.profile === profile) endpointConfirmations.delete(token)
+    if (modelIssues.delete(profile)) emit('settings')
+  }
   const requests = new Map(), listeners = new Set()
   let persistence = Promise.resolve(), transaction = Promise.resolve()
   // Read-modify-write changes run one at a time, so two panels cannot restore stale access state.

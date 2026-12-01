@@ -234,6 +234,30 @@ class VisionFallback(unittest.TestCase):
         self.assertIn('base_url', locality.REASON_TEXT['vision_fallback'])
 
 
+class FinalCheck(unittest.TestCase):
+    """Final check: a main model without a provider (final check #1) and MoA slots with a base_url (final check F1)."""
+
+    def test_a_main_model_without_a_provider_is_refused(self):
+        # Hermes's _discovery_chain_allowed('') keeps cloud discovery on for call_llm callers without a session and
+        # for the fallback ladder, so a base_url without model.provider is not certain.
+        for model in ({'default': 'm', 'base_url': ENDPOINT}, {'default': 'm', 'base_url': ENDPOINT, 'provider': ''}):
+            value, by = routes(config(model))
+            self.assertEqual(by['model'], (None, 'no_provider'), model)
+        self.assertIn('model.provider: custom', locality.REASON_TEXT['no_provider'])
+        self.assertEqual(main({'default': 'm', 'provider': 'custom', 'base_url': ENDPOINT}), (ENDPOINT, None))
+
+    def test_a_moa_slot_with_a_base_url_is_refused(self):
+        # hermes_cli/moa_config.py _clean_slot drops a slot's base_url; the provider name alone decides.
+        preset = {'aggregator': {'provider': 'custom', 'base_url': ENDPOINT, 'model': 'm'},
+                  'reference_models': [{'provider': 'custom:gpu-box', 'model': 'm'}, {'provider': 'ollama', 'base_url': ENDPOINT, 'model': 'm'}]}
+        cfg = config({'default': 'm', 'provider': 'custom', 'base_url': ENDPOINT}, providers={'gpu-box': {'base_url': ENDPOINT}},
+                     moa={'active_preset': 'p', 'presets': {'p': preset}})
+        by = routes(cfg)[1]
+        self.assertEqual(by['moa.presets.p.aggregator'], (None, 'unsupported'))
+        self.assertEqual(by['moa.presets.p.reference_models[0]'], (ENDPOINT, None))
+        self.assertEqual(by['moa.presets.p.reference_models[1]'], (None, 'unsupported'))
+
+
 class SupportedMailProfile(unittest.TestCase):
     """Keep this supported: a codex main model with every other route on this computer."""
 

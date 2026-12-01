@@ -384,6 +384,7 @@
     const signature = JSON.stringify(pending)
     if (signature === requestSignature) return
     requestSignature = signature
+    layoutChanged()   // final check F3: link-request cards sit above the settings and move them
     // F-23: a re-render never leaves keyboard focus on Allow. Focus returns to the same card's Deny
     // (or the first card's Deny), so an Enter meant for an earlier card cannot allow a new request.
     const focusedCard = requests.contains(document.activeElement) ? document.activeElement.closest('[data-request-id]')?.dataset.requestId : null
@@ -436,10 +437,10 @@
       radio.disabled = disabled
     }
     const links = access?.links || []
-    for (const [profile, card] of cards) if (!links.includes(profile)) { card.item.remove(); cards.delete(profile) }
+    for (const [profile, card] of cards) if (!links.includes(profile)) { card.item.remove(); cards.delete(profile); layoutChanged() }
     links.forEach((profile, index) => {
       const card = cards.get(profile) || makeCard(profile)
-      if (list.children[index] !== card.item) list.insertBefore(card.item, list.children[index] || null)
+      if (list.children[index] !== card.item) { list.insertBefore(card.item, list.children[index] || null); layoutChanged() }
       const entry = access.profiles?.[profile] || { grants: [], mayUseMyTabs: false, unattendedOnly: true }
       card.toggle.checked = entry.mayUseMyTabs === true
       card.unattended.checked = entry.unattendedOnly !== false

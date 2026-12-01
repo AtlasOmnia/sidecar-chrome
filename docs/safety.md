@@ -886,8 +886,8 @@ route never passes. An explicitly pinned task falls back to its own `fallback_ch
 | `delegation.backend`, `delegation.backends` | Yes | `agent/delegation_registry.py:133`: another delegation provider routes each task, possibly to another profile; refused (`unsupported`) unless `default`/empty. | checked |
 | `cron.model_provider` | Yes | `cron/scheduler.py:1714`: the provider of every cron job without its own pin. | checked |
 | `smart_model_routing.cheap_model` | Yes | Answers user turns when enabled. | checked |
-| `moa.presets.<active>.aggregator` | Yes | `moa.active_preset` runs that preset around every turn; a slot without provider and model becomes Hermes's cloud default (`hermes_cli/moa_config.py:212`). | checked |
-| `moa.presets.<active>.reference_models[i]` | Yes | Each reference sees the conversation. | checked |
+| `moa.presets.<active>.aggregator` | Yes | MoA runs a preset around a turn under `provider: moa` (refused) or a session `/moa` or model-picker switch (not read); Hermes 0.23.5 has no runtime reader of `moa.active_preset`, so Sidecar checks the preset it names as a conservative stand-in. A slot without provider and model becomes Hermes's cloud default (`hermes_cli/moa_config.py:212`); a slot with a `base_url` is `unsupported`, because Hermes drops the slot's `base_url` and resolves the provider name alone (`moa_config.py:147-158` `_clean_slot`, `agent/moa_loop.py:249-270`). | checked |
+| `moa.presets.<active>.reference_models[i]` | Yes | Each reference sees the conversation; a slot `base_url` is `unsupported` as above. | checked |
 | `moa.active_preset` (not in `moa.presets`) | Yes | Hermes's built-in preset or one Sidecar cannot see; refused (`unsupported`). | checked |
 | `moa.aggregator`, `moa.reference_models[i]` | Yes | Legacy flat MoA config with `enabled: true`. | checked |
 | `compression.summary` | Yes | Legacy compression route: summarizes the conversation. | checked |
@@ -934,11 +934,19 @@ are checked against Hermes's own resolvers by `tests/test_r37_differential.py`: 
 provider, every alias, custom entries by key, display name and the legacy list, disabled entries, explicit auxiliary
 branches, `base_url` variants, cron and fallback routes, every route Sidecar resolves goes to the same host in Hermes
 (`resolve_runtime_provider()` for the main model, cron and fallbacks, `resolve_provider_client()` for an auxiliary
-task), and every other route is refused.
+task; for an auxiliary task also Hermes's call path, `_resolve_call_client()` without a session runtime and every
+fallback-ladder candidate, with all credentials, the route's own credential withheld, or only an unconfigured
+OpenRouter key and Nous Portal login, where every host reached must be on Sidecar's route list or the profile
+refused), and every other route is refused.
 
-- **Main model, no provider.** A `model.base_url` is used (`hermes_cli/runtime_provider.py:1197`
-  `_local_endpoint_bypass`), except on `openrouter.ai`, `anthropic.com` or `openai.com` hosts, where Hermes resolves the
-  provider automatically (`runtime_provider.py:1108`): refused as `auto`.
+- **Main model, no provider: refused.** On `openrouter.ai`, `anthropic.com` or `openai.com` hosts Hermes resolves the
+  provider automatically (`runtime_provider.py:1108`): `auto`. Elsewhere the main turn uses `model.base_url`
+  (`hermes_cli/runtime_provider.py:1197` `_local_endpoint_bypass`), but with no main provider Hermes's
+  `_discovery_chain_allowed("")` (`agent/auxiliary_client.py:4418`) keeps its cloud discovery chain (OpenRouter, Nous
+  Portal, ...) on for every `call_llm` caller without a session runtime (`tools/approval_smart.py`,
+  `tools/mcp_tool_sampling.py`, `agent/oneshot.py`) and for the auxiliary fallback ladder after a timeout or payment
+  error: `no_provider`. Fix: set `model.provider: custom` (with the same `base_url`); an explicit main provider stops
+  discovery.
 - **`custom`, `ollama`, `vllm` with a `base_url`.** The `base_url` is used (`runtime_provider.py:104`
   `_config_base_url_trustworthy_for_bare_custom`, `agent/auxiliary_client.py:549` `_LOCAL_SERVER_ALIASES`), unless a
   custom entry answers to that name: then `conflicting_provider` (Hermes's main model takes the entry, an auxiliary
@@ -1007,7 +1015,10 @@ task), and every other route is refused.
   is refused (`vision_fallback`); with a task `base_url` Hermes never falls back. Other tasks are not affected: an
   explicit provider without a client uses only the task's `fallback_chain` (checked) or fails, and the automatic chain
   goes to the main model, the task chain and `fallback_providers` (all checked) and to discovery only when the main
-  provider is unset or `auto` (refused).
+  provider is unset or `auto` (both refused: `no_provider`, `auto`). An auxiliary task on a named provider whose
+  credential is missing falls back through `_resolve_call_client` to the automatic route, which is then the main model
+  (a listed route); the differential test checks that call path and the fallback ladder with the route's own
+  credential withheld and with an unconfigured OpenRouter key and Nous Portal login present.
 - **`provider: main` on an auxiliary task.** Hermes swaps in the main model's provider name and keeps the task's own
   `base_url` (`agent/auxiliary_client.py:572` `_normalize_aux_provider`). When `model.provider` is unset, `auto` or
   `custom`, that becomes bare `custom` and can fall through to cloud API keys: refused (`main_not_pinned`). The safe pin

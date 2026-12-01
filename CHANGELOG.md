@@ -16,8 +16,7 @@ the setting that would allow them.
   each auxiliary task's own `fallback_chain`, `auxiliary.side_question` (always), `cron.model_provider`, the preset in
   `moa.active_preset`, a non-default `delegation.backend` / `delegation.backends` (refused), every `model_aliases` /
   `model.aliases` target and `model.openai_runtime: codex_app_server` (refused).
-- **`base_url` only where Hermes uses it (review).** A route's `base_url` decides its endpoint only for the main model
-  without a provider (not on openrouter.ai, anthropic.com or openai.com hosts), `custom`, `ollama`, `vllm`, a
+- **`base_url` only where Hermes uses it (review).** A route's `base_url` decides its endpoint only for `custom`, `ollama`, `vllm`, a
   `providers:` entry (a different `base_url` is `conflicting_url`), an auxiliary route with a literal `api_key`, and
   delegation. An auxiliary `base_url` without provider or key is `auto`; `provider: main` while `model.provider` is
   unset, `auto` or `custom` is `main_not_pinned`. Each case cites the Hermes source in `docs/safety.md`, "How Sidecar
@@ -56,6 +55,17 @@ the setting that would allow them.
   Hermes to automatic vision backends (OpenRouter, Nous Portal, DeepInfra) when its provider has no credentials, even
   with a pinned main model; such a vision route is now refused as `vision_fallback`. Stricter than the review build everywhere; the only route that passes and 0.4.5
   refused remains a built-in under its canonical id whose real endpoint is on the grant's allowlist.
+- **Final check.** A main model with a `base_url` and no `model.provider` is now refused (`no_provider`; fix: set
+  `model.provider: custom`): with no main provider Hermes keeps its cloud discovery chain (OpenRouter, Nous Portal) on
+  for `call_llm` callers without a session and for the auxiliary fallback ladder, so a fully local profile could still
+  reach a cloud host. A MoA preset slot with a `base_url` is `unsupported` (Hermes drops it and resolves the provider
+  name alone). The differential test now also follows each auxiliary route through Hermes's call path
+  (`_resolve_call_client` with no session runtime, then every fallback-ladder candidate) with all credentials, with
+  the route's own credential withheld, and with only an unconfigured OpenRouter key and Nous Portal login: every host
+  reached is on Sidecar's route list or Sidecar refuses the profile; an explicit main provider (`custom`,
+  `openai-codex`) blocks discovery. Panel: a link-request card and a profile card added or removed arm the 500 ms
+  guard. Worker: a wrong host spends the confirmation token, and clearing a profile's refused routes revokes its
+  tokens. The differential test skips when Hermes is not fully importable. Stricter than before; nothing relaxed.
 - **Fail closed (review).** The route list is incomplete (every page read refused, doctor says why) when Hermes's
   default auxiliary tasks cannot be read, when there are more than 64 routes, or when a route name cannot be reported.
 - **Failing-route diagnostics.** `model_not_allowed` keeps its code and first `routeKey` and adds `routes`: every failing
