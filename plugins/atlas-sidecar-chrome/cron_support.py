@@ -57,7 +57,7 @@ REMEDIATION = {
     'outside_workspace': ("That tab is not one of this profile's agent tabs. Open the page in a new agent tab with "
                           'chrome_navigate {url} (no tabId) or chrome_tabs_create {url, active:false}.'),
     'needs_approval': ("Unattended runs need a site grant: in the Chrome Sidecar panel open Settings, find this Hermes "
-                       "profile's card and add the site under 'Sites cron jobs may use'. Then run the job again."),
+                       "profile's card and add the site under 'Sites that run without asking'. Then run the job again."),
     'paused': 'The person paused Sidecar: they must press Resume in the Chrome Sidecar panel.',
     'scripts_disabled': ("Turn on 'Scripts may use this Chrome' for this Hermes profile in the Chrome Sidecar panel "
                          '(Settings, profile card).'),
@@ -111,6 +111,9 @@ REMEDIATION = {
 
 DRAFT_LEFT_BEHIND = ('Do not repeat the step: a draft is already in Drafts. Fix that draft with chrome_mail_draft_update '
                      '{draftId} (or check it with chrome_mail_draft_readback); without a draftId, tell the person to check Drafts.')
+UNATTENDED_UPLOAD_REMEDIATION = ("Stop and tell the person: no one can approve this upload while the job runs unattended. They must "
+                                 "turn on 'Allow unattended uploads' for this profile in the Chrome Sidecar panel (Settings > Hermes "
+                                 'profiles and cron jobs); do not retry until they do.')
 
 
 def annotate(value):
@@ -129,6 +132,9 @@ def annotate(value):
         error['retryable'] = False
         error.pop('retryAfterMs', None)
         error.setdefault('remediation', DRAFT_LEFT_BEHIND)
+    if code == 'needs_approval' and isinstance(error.get('fix'), dict) and error['fix'].get('fixId') == 'allow_unattended_uploads':
+        # 0.4.6: a site grant would not help an unattended upload; only the person's switch does.
+        error.setdefault('remediation', UNATTENDED_UPLOAD_REMEDIATION)
     error.setdefault('remediation', REMEDIATION.get(code, REMEDIATION['failed']))
     if code == 'action_delivered':
         error['neverRetry'] = True

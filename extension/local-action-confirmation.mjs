@@ -4,12 +4,15 @@ import { classifyAction, classifyForMode, APPROVAL_MODES, actionPreview, safeSit
 import { createAccessControls, isProfileName, CALLERS, ATTENDED_CALLERS } from './src/access-controls.mjs'
 import { grantCovers, isGrantedUrl } from './src/site-grants.mjs'
 import { toolFlow, flowOrigin, isFlowOrigin, READ_TOOLS, WRITE_TOOLS, FLOW_CLIPBOARD, FLOW_UNKNOWN, FLOW_MORE } from './src/tool-classes.mjs'
+import { fixIdFor, fixText, isFixId } from './src/refusal-fixes.mjs'
 const STORAGE_KEY = 'hermesLocalControl'
 // Fixed audit strings for local agent-access changes (cron-mode addendum); restored logs are validated.
-const ACCESS_DECISIONS = ['link allowed', 'link denied', 'link timeout', 'link removed', 'site grant added', 'site grant removed', 'my tabs: on', 'my tabs: off', 'agent tabs: window', 'agent tabs: group', 'unattended only: on', 'unattended only: off', 'needs approval (cron)', 'scripts: on', 'scripts: off', 'unattended uploads: on', 'unattended uploads: off', 'site grant options changed']
+const ACCESS_DECISIONS = ['link allowed', 'link denied', 'link timeout', 'link removed', 'site grant added', 'site grant removed', 'my tabs: on', 'my tabs: off', 'agent tabs: window', 'agent tabs: group', 'unattended only: on', 'unattended only: off', 'needs approval (cron)', 'scripts: on', 'scripts: off', 'unattended uploads: on', 'unattended uploads: off', 'site grant options changed', 'model endpoint allowed']
 const SITE_GRANT_DECISION = /^auto-approved \((?:site grant|unattended upload): [A-Za-z0-9][A-Za-z0-9_.-]{0,63}\)$/
 // 0.4.0: the outcome of a mail operation (a fixed result code, never content).
 const MAIL_RESULT_DECISION = /^mail result: [a-z_]{1,40}$/
+// 0.4.6: a refusal of a non-mail tool (its fixed broker code); the entry also carries the fix's id.
+const REFUSAL_DECISION = /^refused: [a-z_]{1,40}$/
 const MAIL_OPS = /^(?:ready|list|search|open|draftNew|draftReply|draftUpdate|draftSave|draftAttach|draftReadback)$/
 const MSG_ID_HASH = /^[0-9a-f]{16}$/
 // 0.2.0: the decision log records an upload's file name (never its folder) and size.
@@ -21,7 +24,7 @@ const LOG_LIMIT = 200
 // timeouts and cancellations a caller can trigger) can never evict.
 const PROTECTED_DECISIONS = new Set(['approve', 'deny', 'pause', 'resume', 'mode: everything', 'mode: risky', 'mode: yolo', 'mode: risky (migration)',
   'link allowed', 'link denied', 'link removed', 'site grant added', 'site grant removed', 'my tabs: on', 'my tabs: off', 'agent tabs: window', 'agent tabs: group',
-  'unattended only: on', 'unattended only: off', 'scripts: on', 'scripts: off', 'unattended uploads: on', 'unattended uploads: off'])
+  'unattended only: on', 'unattended only: off', 'scripts: on', 'scripts: off', 'unattended uploads: on', 'unattended uploads: off', 'model endpoint allowed'])
 export const isProtectedDecision = decision => PROTECTED_DECISIONS.has(decision)
 const fail = (code, message = code) => Object.assign(new Error(message), { code })
 const NAVIGATION_TOOLS = ['chrome.navigate', 'chrome.tabs.create']
@@ -158,7 +161,11 @@ export function createLocalActionGate(chrome, { timeoutMs = 60000, access = crea
       throw fail('LOCAL_CONTROL_FORBIDDEN', 'The local control document is not a side panel')
   }
   let notificationsSuppressed = 0, decisionsDropped = 0
-  const view = () => ({ type: 'local-control-state', mode, previousMode, yoloConfirmed, modeChanging: modeTransitions > 0, paused: paused || transitioning, storageFailed, pending: [...pending.values()].map(p => p.preview), log: log.slice(), logDropped, decisionsDropped, notificationsSuppressed, dataFlowDegraded: flow.degraded?.() === true, access: access.view() })
+  const view = () => ({ type: 'local-control-state', mode, previousMode, yoloConfirmed, modeChanging: modeTransitions > 0, paused: paused || transitioning, storageFailed, pending: [...pending.values()].map(p => p.preview), log: log.map(withFix), logDropped, decisionsDropped, notificationsSuppressed, dataFlowDegraded: flow.degraded?.() === true, access: access.view() })
+  // 0.4.6: a refusal's fix sentence, rebuilt from its id with the entry's own profile and site (nothing else).
+  function withFix(entry) {
+    return isFixId(entry.fixId) ? { ...entry, fix: fixText(entry.fixId, { profile: entry.profile, site: entry.site }) } : { ...entry }
+  }
   function publish() {
     for (const port of ports) { try { port.postMessage(view()) } catch { ports.delete(port) } }
     const text = paused || transitioning ? 'STOP' : mode === 'yolo' ? 'YOLO' : pending.size ? 'ASK' : ''
@@ -205,6 +212,7 @@ export function createLocalActionGate(chrome, { timeoutMs = 60000, access = crea
     if (typeof context.msgIdHash === 'string' && MSG_ID_HASH.test(context.msgIdHash)) entry.msgIdHash = context.msgIdHash
     if (isProfileName(context.profile)) entry.profile = context.profile
     if (CALLERS.includes(context.caller)) entry.caller = context.caller
+    if (isFixId(context.fixId)) entry.fixId = context.fixId
     pushLog(entry)
     try { await persist() } catch { storageFailed = true; paused = true; publish(); throw fail('LOCAL_AUDIT_UNAVAILABLE', 'Local decision log unavailable; browser control paused') }
     publish()
@@ -223,17 +231,17 @@ export function createLocalActionGate(chrome, { timeoutMs = 60000, access = crea
     // Logs are extension-owned, never caller payloads. Still validate on restoration.
     const decisions = new Set(['approve', 'deny', 'timeout', 'cancel', 'paused', 'pause', 'resume', 'auto-approved (YOLO)', 'auto-approved (policy)', 'mode: everything', 'mode: risky', 'mode: yolo', 'mode: risky (migration)'])
     for (const decision of ACCESS_DECISIONS) decisions.add(decision)
-    log = Array.isArray(saved?.log) ? saved.log.filter(e => e && (decisions.has(e.decision) || SITE_GRANT_DECISION.test(e.decision) || MAIL_RESULT_DECISION.test(e.decision)) && typeof e.tool === 'string' && (classifyAction(e.tool) !== 'DENY' || e.tool === 'local.control')).slice(-2 * LOG_LIMIT).map(e => e.private === true ? ({
+    log = Array.isArray(saved?.log) ? saved.log.filter(e => e && (decisions.has(e.decision) || SITE_GRANT_DECISION.test(e.decision) || MAIL_RESULT_DECISION.test(e.decision) || REFUSAL_DECISION.test(e.decision)) && typeof e.tool === 'string' && (classifyAction(e.tool) !== 'DENY' || e.tool === 'local.control')).slice(-2 * LOG_LIMIT).map(e => e.private === true ? ({
       time: typeof e.time === 'string' ? e.time : '', tool: e.tool, site: e.site || '[unavailable]', decision: e.decision, private: true,
       ...(typeof e.op === 'string' && MAIL_OPS.test(e.op) ? { op: e.op } : {}), ...(typeof e.msgIdHash === 'string' && MSG_ID_HASH.test(e.msgIdHash) ? { msgIdHash: e.msgIdHash } : {}),
-      ...(isProfileName(e.profile) ? { profile: e.profile } : {}), ...(CALLERS.includes(e.caller) ? { caller: e.caller } : {})
+      ...(isProfileName(e.profile) ? { profile: e.profile } : {}), ...(CALLERS.includes(e.caller) ? { caller: e.caller } : {}), ...(isFixId(e.fixId) ? { fixId: e.fixId } : {})
     }) : ({
       time: typeof e.time === 'string' ? e.time : '', tool: e.tool, tabId: Number.isFinite(e.tabId) ? e.tabId : null,
       site: e.site || '[unavailable]', targets: Array.isArray(e.targets) ? e.targets : [], decision: e.decision,
       ...(typeof e.op === 'string' && MAIL_OPS.test(e.op) ? { op: e.op } : {}), ...(typeof e.msgIdHash === 'string' && MSG_ID_HASH.test(e.msgIdHash) ? { msgIdHash: e.msgIdHash } : {}),
       ...(typeof e.source === 'string' && e.source.length <= 300 ? { source: e.source } : {}),
       ...(isProfileName(e.profile) ? { profile: e.profile } : {}), ...(CALLERS.includes(e.caller) ? { caller: e.caller } : {}),
-      ...(logFile(e.file) ? { file: logFile(e.file) } : {})
+      ...(logFile(e.file) ? { file: logFile(e.file) } : {}), ...(isFixId(e.fixId) ? { fixId: e.fixId } : {})
     })) : []
     capLog()
     if (migrated) await record('local.control', {}, 'mode: risky (migration)')
@@ -288,15 +296,17 @@ export function createLocalActionGate(chrome, { timeoutMs = 60000, access = crea
   }
   const shortSite = site => (site.length > 80 ? `${site.slice(0, 79)}…` : site)
   // Nobody is there to answer a cron prompt: fail fast, log, notify (rate-limited), no side effects.
-  async function needsApproval(tool, parameters = {}, target = {}, context = {}, { where, hint, code = 'LOCAL_ACTION_NEEDS_APPROVAL' } = {}) {
+  async function needsApproval(tool, parameters = {}, target = {}, context = {}, { where, hint, code = 'LOCAL_ACTION_NEEDS_APPROVAL', fixId } = {}) {
     const profile = isProfileName(context.profile) ? context.profile : null
     const who = { ...context, profile, caller: 'cron' }
     const entry = { ...logTarget(tool, parameters, target), ...(['chrome.uploadFile', 'chrome.mail.draftAttach'].includes(tool) && logFile(context.upload) ? { file: logFile(context.upload) } : {}) }
     const site = where || entry.site
-    await record(tool, { ...entry, site }, 'needs approval (cron)', who)
+    // 0.4.6: the fix this refusal names (the panel log and the model see the same one); the code stays the same.
+    const fix = code === 'LOCAL_ACTION_USER_WINDOW_CLOSE' ? 'run_attended' : fixIdFor('needs_approval', fixId)
+    await record(tool, { ...entry, site }, 'needs approval (cron)', { ...who, fixId: fix })
     notifyCron(profile, tool, site)
     throw Object.assign(fail(code, `Approval needed for ${tool} on ${shortSite(site)}. ${hint || `Add a site grant for ${profile} in Sidecar Settings, or run this from chat.`}`),
-      { action: tool, ...(/^https?:\/\/[^/?#\s]+$/.test(site) ? { origin: site } : {}) })
+      { action: tool, fixId: fix, ...(/^https?:\/\/[^/?#\s]+$/.test(site) ? { origin: site } : {}) })
   }
   // Default write destinations by kind when the worker did not compute them (gate-level callers).
   function flowDestinationsFor(writes, parameters, target) {
@@ -391,7 +401,13 @@ export function createLocalActionGate(chrome, { timeoutMs = 60000, access = crea
     if (caller === 'cron') {
       // Navigation is named by its destination origin; everything else by the target page origin.
       const where = dataFlow ? flowSite(dataFlow.items[0].destination) : undefined
-      return needsApproval(tool, parameters, target, { ...who, upload: context.upload }, dataFlow ? { where, hint: `This cron run read other sites first; ${where} is not granted to ${profile}.` } : {})
+      // 0.4.6: an unattended upload that only the person's "Allow unattended uploads" switch would have let through
+      // (every other condition of the switch's path above holds) says so. Nothing else changes: it is still refused.
+      const uploadSwitchOff = !dataFlow && ['chrome.uploadFile', 'chrome.mail.draftAttach'].includes(tool) && profile && logFile(context.upload)
+        && !access.unattendedUploads(profile, context.upload.folders) && target.uploadWorkspaceTab === true && !target.unknownReveal && !target.closesUserWindow
+        && !target.userActivationRisk && !target.userReadRisk && typeof target.url === 'string' && isWeb(target.url) && isGrantedUrl(target.url, grants)
+      return needsApproval(tool, parameters, target, { ...who, upload: context.upload }, dataFlow ? { where, hint: `This cron run read other sites first; ${where} is not granted to ${profile}.` }
+        : uploadSwitchOff ? { fixId: 'allow_unattended_uploads', hint: `No one is available to approve this upload: turn on 'Allow unattended uploads' for ${profile} in Sidecar settings > Hermes profiles and cron jobs.` } : {})
     }
     if (pending.size >= 10) throw fail('LOCAL_APPROVAL_QUEUE_FULL', 'Too many local approvals pending')
     const expiresAt = Math.min(Date.now() + timeoutMs, Number.isFinite(parameters.deadlineAt) ? parameters.deadlineAt : Infinity)
@@ -468,6 +484,7 @@ export function createLocalActionGate(chrome, { timeoutMs = 60000, access = crea
     'grant-add': result => ['site grant added', { site: result.origin }],
     'grant-remove': result => ['site grant removed', { site: result.origin }],
     'grant-options': result => ['site grant options changed', { site: result.origin }],
+    'grant-allow-endpoint': result => ['model endpoint allowed', { site: result.origin }],
     'my-tabs': result => [result.value ? 'my tabs: on' : 'my tabs: off', {}],
     'unattended-only': result => [result.value ? 'unattended only: on' : 'unattended only: off', {}],
     'scripts': result => [result.value ? 'scripts: on' : 'scripts: off', {}],
@@ -576,7 +593,17 @@ export function createLocalActionGate(chrome, { timeoutMs = 60000, access = crea
   // 0.4.0: one entry per finished mail operation: its fixed result code, operation and message-id hash (no content).
   async function recordMail(tool, target = {}, context = {}) {
     if (!MAIL_OPS.test(String(target.op || '')) || !/^[a-z_]{1,40}$/.test(String(target.result || ''))) return
-    await record(tool, { site: target.site }, `mail result: ${target.result}`, { ...context, op: target.op, msgIdHash: target.msgIdHash })
+    // 0.4.6: a refused mail operation keeps the fix it named.
+    const fixId = fixIdFor(target.result, target.fixId)
+    await record(tool, { site: target.site }, `mail result: ${target.result}`, { ...context, op: target.op, msgIdHash: target.msgIdHash, ...(fixId ? { fixId } : {}) })
   }
-  return { ready, authorize, decide, setPaused, setMode, assertActive, assertAuthorization, generation, needsApproval, cancel, cancelAll, view, attachPort, access, changeAccess, flow, recordMail }
+  // 0.4.6: one entry per refusal of a non-mail tool: time, tool, origin, profile, caller, the fixed code and its fix (no
+  // tab ids, targets, files or content), so the decision log says which setting would have allowed it.
+  async function recordRefusal(tool, target = {}, context = {}) {
+    const code = String(target.code || '')
+    const fixId = fixIdFor(code, target.fixId)
+    if (!/^[a-z_]{1,40}$/.test(code) || !fixId || typeof tool !== 'string') return
+    await record(tool, { site: target.site }, `refused: ${code}`, { profile: context.profile, caller: context.caller, privateLog: true, fixId })
+  }
+  return { ready, authorize, decide, setPaused, setMode, assertActive, assertAuthorization, generation, needsApproval, cancel, cancelAll, view, attachPort, access, changeAccess, flow, recordMail, recordRefusal }
 }

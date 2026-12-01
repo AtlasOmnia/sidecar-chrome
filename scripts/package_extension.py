@@ -40,6 +40,7 @@ RUNTIME_FILES = (
     "src/agent-workspace.mjs",
     "src/broker-client.js",
     "src/public-suffix-list.mjs",  # generated from the Public Suffix List (MPL-2.0, see NOTICE)
+    "src/refusal-fixes.mjs",  # 0.4.6: the fix each refusal names (same table as the plugin's refusal_fixes.py)
     "src/site-grants.mjs",
     "src/tool-classes.mjs",
     "src/tool-schemas.js",

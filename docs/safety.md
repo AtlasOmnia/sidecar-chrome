@@ -726,6 +726,16 @@ one works, so a composer's own **Add photo/video** button (which would open the 
 chooser) is not needed. Chrome does not open a file chooser for a script-dispatched click without
 user activation.
 
+0.4.6 renames the switch **Allow unattended uploads** and keeps every rule above. On a profile card
+with upload folders and the switch off, the panel says right under the switch that no one can
+approve the profile's unattended uploads (worded for an "Unattended only" profile or for its cron
+jobs and scripts). It never turns the switch on. An unattended upload refused only because the
+switch is off (every other condition above holds) keeps `needs_approval` but says: "No one is
+available to approve this upload: turn on 'Allow unattended uploads' for <profile> in Sidecar
+settings > Hermes profiles and cron jobs" (`fixId` `allow_unattended_uploads`). Any other reason
+keeps its own fix (for example a site grant). `/sidecar-chrome doctor` says the same next to the
+folder set.
+
 Agents with terminal or file tools. Such an agent can run the script client itself
 (`hermes -p <profile> sidecar-chrome call ...`), which is a script and so runs as cron, and it can
 edit the profile's `config.yaml` (`upload_dirs`) and restart the gateway. The folder-set check makes
@@ -841,6 +851,72 @@ What `localModelOnly` does not cover (honest limits):
   `chrome_screenshot`. Hermes still defers plugin tools behind tool search unless the profile sets
   `tools.tool_search.enabled: off`.
 
+### Model routes the local-model check reads (0.4.6)
+
+The check reads every route below from the profile's `config.yaml` and refuses page content unless each checked
+route's base URL is on the grant's list. 0.4.6 reviewed each route against the Hermes source (`hermes-agent`, the
+auxiliary tasks of `hermes_cli/config_defaults.py` and their callers) and asked one question: can this route receive
+conversation text, tool output (and so page or mail content), or text derived from them? A route is exempt only when
+the source proves it is never called. Everything else stays checked, even when its usual input looks harmless,
+because the input can carry content the agent read (a skill name, a kanban task, a shell command).
+
+Hermes's automatic provider selection (`provider: auto`, the default of every auxiliary task) tries the main model first
+and then falls back to other configured providers (OpenRouter, Nous Portal, direct API keys) when the main one fails
+(`agent/auxiliary_client.py`, text and vision auto chains). Sidecar cannot prove where such a call ends, so an `auto`
+route never passes. An explicitly pinned task falls back only to its own `fallback_chain` and the main model, so 0.4.6
+checks each task's `fallback_chain` entries as routes of their own. `provider: main` resolves to the main model's endpoint.
+
+| Route | Receives page/mail content? | Evidence (Hermes source) | Check |
+| --- | --- | --- | --- |
+| `model` | Yes | The agent's own conversation and every tool result. | checked |
+| `fallback_providers[i]` | Yes | Takes over the conversation when the main model fails. | checked |
+| `fallback_model` | Yes | Legacy single fallback of the main conversation. | checked |
+| `delegation` | Yes | Subagents get a task written by the agent from what it read; empty inherits the main route. | checked |
+| `delegation.fallback_providers[i]` | Yes | Fallback of the subagent conversation. | checked |
+| `smart_model_routing.cheap_model` | Yes | Answers user turns when enabled. | checked |
+| `moa.aggregator` | Yes | Mixture of agents: answers the conversation when enabled. | checked |
+| `moa.reference_models[i]` | Yes | Mixture of agents: each reference sees the conversation. | checked |
+| `compression.summary` | Yes | Legacy compression route: summarizes the conversation. | checked |
+| `memory.provider` | Yes | External memory receives conversation turns; its destination is unknown (always refused). | checked |
+| `auxiliary.<task>.fallback_chain[i]` | Yes | Receives the same input as its task when the task's route fails (`_try_configured_fallback_chain`). | checked |
+| `auxiliary.compression` | Yes | `agent/context_compressor_summary.py`: summarizes the conversation including tool results. | checked |
+| `auxiliary.vision` | Yes | `tools/vision_tools.py`: images, including screenshots of pages. | checked |
+| `auxiliary.title_generation` | Yes | `agent/title_generator.py` `generate_title`: the opening user message. | checked |
+| `auxiliary.title_generation` with `enabled: false` | No (never called) | `generate_title`, the only caller of this task, returns before any model call when `enabled` is false (present since before Hermes 0.23.1). | exempt |
+| `auxiliary.background_review` | Yes | `agent/background_review.py`: replays the conversation; `/refine` still runs with `enabled: false`. | checked |
+| `auxiliary.review` | Yes | `agent/review_engine.py`: a full reviewer subagent over the session's work. | checked |
+| `auxiliary.approval` | Yes | `tools/approval_smart.py`: the flagged shell command, which the agent may build from page text. | checked |
+| `auxiliary.mcp` | Yes | `tools/mcp_tool_sampling.py`: messages an MCP server asks to sample, built from tool arguments. | checked |
+| `auxiliary.goal_judge` | Yes | `hermes_cli/goals.py`: the goal and the agent's latest answers. | checked |
+| `auxiliary.memory_query_rewrite` | Yes | `plugins/memory/query_rewrite.py`: the latest user message. | checked |
+| `auxiliary.tts_audio_tags` | Yes | `tools/tts_tool_providers.py`: the reply text being spoken. | checked |
+| `auxiliary.voice_chat` | Yes | `agent/voice_turn_route.py`: runs whole voice turns of the conversation. | checked |
+| `auxiliary.monitor` | Yes | `cron/scripts/classify_items.py`: scores incoming mail items. | checked |
+| `auxiliary.group_router` | Yes | Group chat routing: the incoming group messages. | checked |
+| `auxiliary.triage_specifier` | Yes | `hermes_cli/kanban_specify.py`: kanban task text, which an agent may write from what it read. | checked |
+| `auxiliary.kanban_decomposer` | Yes | `hermes_cli/kanban_decompose.py`: kanban task text, as above. | checked |
+| `auxiliary.curator` | Yes | `agent/curator.py`: an agent that reads the profile's skills, which the agent may have written from content. | checked |
+| `auxiliary.profile_describer` | Yes (indirectly) | `hermes_cli/profile_describer.py`: profile name, model and skill names; an agent can name a skill after something it read. | checked |
+| `auxiliary.moa_reference` | Yes | `agent/moa_loop.py`: reference answers over the conversation. | checked |
+| `auxiliary.moa_aggregator` | Yes | `agent/moa_loop.py`: aggregates over the conversation. | checked |
+| `auxiliary.session_search` | Yes | Leftover block: current Hermes ignores it, older versions summarized past sessions with it; checked when present. | checked |
+| `auxiliary.web_extract` | Yes | Leftover block: older versions summarized fetched pages with it; checked when present. | checked |
+| `auxiliary.skills_hub` | Yes (older versions) | Leftover block; checked when present. | checked |
+| `auxiliary.flush_memories` | Yes (older versions) | Leftover block (memory flush of the conversation); checked when present. | checked |
+
+Calls that run on the session's own model (prompt-cache keep-alives, plugin session forks and side questions) use the
+main route and are covered by `model`. Auxiliary tasks a third-party Hermes plugin registers are not enumerated: a
+plugin is code inside Hermes and can send what it sees anywhere, like the toolsets above.
+
+When the check refuses, `model_not_allowed` keeps its code and its first `routeKey`, and adds `routes`: every failing
+route (up to 32) by key with its endpoint's host only (never a path, query or key) and why it failed (`not_listed`, or why
+it has no endpoint: `auto`, `bare_model`, `no_provider`, `unknown_provider`, `no_url`, `invalid_url`, `external_memory`).
+`chrome_mail_ready` reports the same list as `modelRoutes`, and `/sidecar-chrome doctor` lists every checked route by name
+with its host or reason, and the exempt ones. The side panel shows the refused routes under the grant's lane and mail
+options; a route with an endpoint gets **Allow this endpoint for <site>**, which adds exactly that endpoint to that grant
+after the same trusted press and click as **Save options**, and only an endpoint a refused route of that profile used on
+a page the grant covers. A route without an endpoint can only be fixed in `config.yaml`; nothing is allowed automatically.
+
 ## Mail rendering and diagnostics (0.4.4)
 
 `chrome_mail_open_tab` now creates a separate 1280 × 800 normal window, explicitly `focused:false`, with the mail tab
@@ -925,6 +1001,41 @@ toolset with only `sidecar-chrome` and turn on "Unattended only".
 The development harness opens panel HTML **as a tab**: this is not proof of
 real side-panel approvals. Never weaken sender checks or preconfigure YOLO to
 make that harness pass.
+
+## Every refusal names its fix (0.4.6)
+
+A refusal keeps its `code` (unchanged) and gains `error.fix`: `{"fixId": "<stable id>", "text": "<one sentence>"}`
+naming the panel location or command that would allow it. The sentence names only the calling profile and the target
+site's origin (both already known to the caller), never page content, file names or paths. The extension may pick a
+more specific fix for `needs_approval` and `model_not_allowed`, only from the ids allowed for that code; the plugin
+checks it again. The decision log (Browser safety > Decision log) shows the same sentence after `fix:` on
+`needs approval (cron)`, `mail result: <code>` and the new routine entry `refused: <code>` (time, tool, origin,
+profile, caller and the fix only). The table lives in `plugins/atlas-sidecar-chrome/refusal_fixes.py` and
+`extension/src/refusal-fixes.mjs`; a test keeps them identical.
+
+| Code | fixId (default; alternatives) | Where the fix is |
+| --- | --- | --- |
+| `needs_approval` | `add_site_grant`; `allow_unattended_uploads`, `allow_my_tabs`, `run_attended` | Settings > Hermes profiles and cron jobs > profile: Sites that run without asking / Allow unattended uploads / May use my tabs |
+| `model_not_allowed` | `allow_model_endpoint`; `pin_model_route` | Lane and mail options: Allow this endpoint; or the profile's `config.yaml` |
+| `mail_site_not_granted` | `add_mail_site_grant` | Sites that run without asking |
+| `lane_refused` | `use_mail_tools` | chrome_mail_* tools, or the lane in Lane and mail options |
+| `account_mismatch` | `sign_in_expected_account` | Sign in, or Expected account in Lane and mail options |
+| `account_unknown` | `check_account` | chrome_mail_ready, then Expected account |
+| `scripts_disabled` | `allow_scripts` | Scripts may use this Chrome |
+| `outside_workspace` | `open_agent_tab` | A new agent tab, or May use my tabs |
+| `file_not_allowed` | `approve_upload_dir` | The profile's `upload_dirs` setting (doctor lists them) |
+| `not_linked` | `link_profile` | `/sidecar-chrome link <label>` and Allow in the panel |
+| `not_connected`, `replaced` | `connect_chrome` | Open the Sidecar side panel; `/sidecar-chrome pair` / `status` |
+| `not_running` | `start_gateway` | `hermes gateway run` with the plugin |
+| `no_target`, `unknown_target` | `choose_chrome_target` | Plugin setting `chrome_target` |
+| `paused` | `resume` | Browser safety > Resume |
+| `user_window_close` | `run_attended` | An attended chat |
+| `user_used_tab`, `tab_unverifiable` | `fresh_agent_tab` | A fresh agent tab |
+| `agent_tabs_full`, `workspace_full`, `cap_reached_user_used_tabs` | `close_agent_tabs` | Close tabs in the profile's agent window or group |
+| `adapter_version_unknown`, `mail_not_supported` | `update_extension` | Update the extension |
+| `adapter_not_available` | `open_mail_tab` | chrome_mail_open_tab, then chrome_mail_ready |
+
+Codes that are not refusals (`failed`, `timeout`, `target_*`, `invalid_args`, mail page results) carry no `fix`.
 
 ## Limits
 

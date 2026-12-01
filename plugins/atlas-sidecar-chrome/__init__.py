@@ -44,6 +44,7 @@ from .pairing import (EXTENSION_RE, PairingStore, PairingStateUnreadable, Profil
 from . import uploads
 from . import cron_support
 from . import locality
+from . import refusal_fixes
 
 log = logging.getLogger(__name__)
 
@@ -440,7 +441,8 @@ def register(ctx):
         return None if value in (None, '') else value
 
     def dumps(value):
-        return json.dumps(cron_support.annotate(value), separators=(',', ':'), allow_nan=False)
+        # 0.4.6: every refusal names its fix (refusal_fixes), with this profile's name in the sentence.
+        return json.dumps(refusal_fixes.attach(cron_support.annotate(value), profile), separators=(',', ':'), allow_nan=False)
 
     def handler_for(tool):
         def handler(args, **kwargs):
@@ -691,14 +693,9 @@ def register(ctx):
         return USAGE
 
     def routes_text():
-        """0.4.0 doctor line: what a localModelOnly grant would see for this profile (route keys, never URLs' secrets)."""
-        value = routes.current()
-        unresolved = [r['key'] for r in value.get('routes', []) if r.get('endpoint') is None]
-        endpoints = sorted({r['endpoint'] for r in value.get('routes', []) if r.get('endpoint')})
-        if not value.get('complete'):
-            return 'Model routes (localModelOnly grants): unknown (config.yaml unreadable); page content would be refused.'
-        return ('Model routes (localModelOnly grants): %d routes, endpoints %s' % (len(value['routes']), ', '.join(endpoints) or 'none')
-                + ('; not resolvable (refused): ' + ', '.join(unresolved[:12]) + (' ...' if len(unresolved) > 12 else '') if unresolved else '; all resolved.'))
+        """0.4.0 doctor lines: what a localModelOnly grant would see for this profile; 0.4.6: every route by name with
+        its host or why it has none, and the routes Hermes never calls (locality.doctor_text)."""
+        return locality.doctor_text(routes.current())
 
     def connection_text():
         """0.3.0 doctor lines: the readiness verdict of this profile without waiting."""
@@ -728,7 +725,12 @@ def register(ctx):
                     'or a folder that is or holds your home, the Hermes home or the Hermes root)' if ignored else '')
                  + ('. Restart the Hermes gateway after changing it.' if dirs or ignored else '.'),
                  '  folder set: ' + uploads.folder_digest(dirs)[:12] + f' ({len(dirs)} folder{"" if len(dirs) == 1 else "s"}).'
-                 " The Sidecar panel shows the same code; a different set turns 'Unattended uploads' off."]
+                 " The Sidecar panel shows the same code; a different set turns 'Allow unattended uploads' off."]
+        if dirs:
+            # 0.4.6: an unattended run cannot wait for an upload approval; the switch sits next to this folder set.
+            lines.append("  Cron jobs, scripts and 'Unattended only' profiles cannot wait for upload approval: turn on 'Allow "
+                         "unattended uploads' for " + profile + ' in Sidecar settings > Hermes profiles and cron jobs (off by '
+                         'default; while off their uploads are refused with needs_approval).')
         return '\n'.join(lines)
 
     attach_lock = threading.Lock()

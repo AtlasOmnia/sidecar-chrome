@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Sidecar for Chrome",
   "description": "Sidecar for Chrome by Atlas Omnia: your Hermes agent in Chrome's side panel.",
-  "version": "0.4.5",
+  "version": "0.4.6",
   "minimum_chrome_version": "140",
   "icons": {
     "16": "icons/icon-16.png",

@@ -4,7 +4,7 @@
 // pending link requests. The extension's store is the source of truth; the broker only receives
 // the `links` list. Every mutation arrives through the local gate's trusted side-panel port
 // (handle()) or from broker frames that can only ASK (requestLink), never grant.
-import { normalizeGrant, GrantError, MAX_GRANTS_PER_PROFILE, multiTenantGrant, multiTenantWarning, normalizeGrantOptions, grantOptionsForUrl } from './site-grants.mjs'
+import { normalizeGrant, GrantError, MAX_GRANTS_PER_PROFILE, multiTenantGrant, multiTenantWarning, normalizeGrantOptions, grantOptionsForUrl, normalizeModelEndpoint, urlMatchesGrant, MAX_MODEL_ENDPOINTS } from './site-grants.mjs'
 
 export const ACCESS_KEY = 'sidecarAgentAccess'
 export const PROFILE_NAME = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/
@@ -68,6 +68,9 @@ export function createAccessControls(chrome, { linkTimeoutMs = LINK_TIMEOUT_MS, 
   let state = sanitize(null), storageFailed = false
   // R27: the folder sets the connected broker announced (memory only; unknown until it does).
   let announced = {}
+  // 0.4.6: the model routes the last refusal of each profile named, per page URL (memory only; never persisted). The
+  // panel offers "Allow this endpoint" only for an endpoint listed here; nothing is ever allowed automatically.
+  const modelIssues = new Map()
   const requests = new Map(), listeners = new Set()
   let persistence = Promise.resolve(), transaction = Promise.resolve()
   // Read-modify-write changes run one at a time, so two panels cannot restore stale access state.
@@ -103,11 +106,39 @@ export function createAccessControls(chrome, { linkTimeoutMs = LINK_TIMEOUT_MS, 
       links: state.links.slice(),
       profiles: Object.fromEntries(state.links.map(name => [name, { grants: entry(name).grants.slice(), grantOptions: JSON.parse(JSON.stringify(entry(name).grantOptions || {})), mayUseMyTabs: entry(name).mayUseMyTabs, unattendedOnly: unattendedOnly(name),
         scriptsAllowed: entry(name).scriptsAllowed === true, unattendedUploads: entry(name).unattendedUploads === true,
-        uploadFolders: announced[name] ? { ...announced[name] } : null }])),
+        uploadFolders: announced[name] ? { ...announced[name] } : null,
+        ...(Object.keys(issuesFor(name)).length ? { modelRouteIssues: issuesFor(name) } : {}) }])),
       tabPlacement: state.tabPlacement,
       linkRequests: [...requests.values()].map(({ id, profile, expiresAt }) => ({ id, profile, expiresAt })),
       storageFailed
     }
+  }
+  // 0.4.6: per local-model-only grant of the profile, the refused routes of a page that grant covers, minus endpoints it
+  // already allows: { grant: [{ key, endpoint|null, host|null, reason }] }.
+  function issuesFor(profile) {
+    const issue = modelIssues.get(profile)
+    if (!issue || !linked(profile)) return {}
+    const out = {}
+    for (const grant of entry(profile).grants) {
+      const options = entry(profile).grantOptions?.[grant]
+      if (options?.localModelOnly !== true || !urlMatchesGrant(issue.url, grant)) continue
+      const routes = issue.routes.filter(route => route.endpoint === null || !options.allowedModelEndpoints.includes(route.endpoint))
+      if (routes.length) out[grant] = routes.map(route => ({ ...route }))
+    }
+    return out
+  }
+  // 0.4.6: the worker reports the routes a local-model-only refusal named (from the authenticated broker frame).
+  function noteModelRoutes(profile, url, routes) {
+    if (!isProfileName(profile) || typeof url !== 'string' || !Array.isArray(routes)) return
+    const clean = []
+    for (const route of routes.slice(0, 32)) {
+      if (!route || typeof route.key !== 'string' || typeof route.reason !== 'string') continue
+      let endpoint = null
+      try { endpoint = route.endpoint === null ? null : normalizeModelEndpoint(route.endpoint) } catch { continue }
+      clean.push({ key: route.key, endpoint, host: endpoint === null ? null : new URL(endpoint).host, reason: route.reason })
+    }
+    modelIssues.set(profile, { url, routes: clean })
+    emit('settings')
   }
 
   async function setLinked(profile, value) {
@@ -236,6 +267,24 @@ export function createAccessControls(chrome, { linkTimeoutMs = LINK_TIMEOUT_MS, 
       emit('settings')
       return { action, profile, origin, lane: options.lane }
     }
+    // 0.4.6: "Allow this endpoint for <site>" from the trusted panel (same port, sender check and trusted press as Save
+    // options). Adds exactly one endpoint, and only one that a refused route of this profile used on a page this grant
+    // covers; the grant must already be local-model-only. Like any options change it revokes issued authorizations.
+    if (action === 'grant-allow-endpoint') {
+      let origin, endpoint
+      try { origin = normalizeGrant(message.origin); endpoint = normalizeModelEndpoint(message.endpoint) } catch (error) { throw fail('LOCAL_GRANT_INVALID', error instanceof GrantError ? error.message : 'Invalid model endpoint') }
+      const current = entry(profile)
+      const options = current.grantOptions?.[origin]
+      if (!current.grants.includes(origin) || options?.localModelOnly !== true) throw fail('LOCAL_GRANT_INVALID', 'That site grant is not local model only')
+      if (!(issuesFor(profile)[origin] || []).some(route => route.endpoint === endpoint)) throw fail('LOCAL_GRANT_INVALID', 'No refused model route of this profile used that endpoint on this site')
+      if (options.allowedModelEndpoints.length >= MAX_MODEL_ENDPOINTS) throw fail('LOCAL_GRANT_INVALID', `List at most ${MAX_MODEL_ENDPOINTS} model endpoints.`)
+      const next = clone()
+      const saved = next.profiles[profile] || { ...current, grants: current.grants.slice() }
+      next.profiles[profile] = { ...saved, grantOptions: { ...(saved.grantOptions || {}), [origin]: normalizeGrantOptions({ ...options, allowedModelEndpoints: [...options.allowedModelEndpoints, endpoint] }) } }
+      await reducing(profile, () => persist(next))
+      emit('settings')
+      return { action, profile, origin, endpoint }
+    }
     throw fail('LOCAL_ACCESS_INVALID', 'Unknown agent access change')
   }
 
@@ -282,7 +331,7 @@ export function createAccessControls(chrome, { linkTimeoutMs = LINK_TIMEOUT_MS, 
   }
 
   return {
-    ready, view, handle, requestLink, cancelLinkRequests, ensureInitialLink, clearLinks, setUploadFolders,
+    ready, view, handle, requestLink, cancelLinkRequests, ensureInitialLink, clearLinks, setUploadFolders, noteModelRoutes,
     links: () => state.links.slice(),
     isLinked: profile => isProfileName(profile) && linked(profile),
     grantsFor: profile => (isProfileName(profile) && linked(profile) ? entry(profile).grants.slice() : []),

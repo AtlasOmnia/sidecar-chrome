@@ -94,8 +94,9 @@ class Routes(unittest.TestCase):
         by = {r['key']: r['endpoint'] for r in locality.resolve_routes(aux, default_aux=())['routes']}
         for key in ('auxiliary.vision', 'auxiliary.mcp', 'auxiliary.monitor', 'fallback_providers[0]', 'memory.provider', 'smart_model_routing.cheap_model'):
             self.assertIsNone(by[key], key)
-        self.assertEqual(locality.resolve_routes(None), {'complete': False, 'routes': []})
-        self.assertEqual(locality.resolve_routes({'model': 'bare-name'}, default_aux=())['routes'][0], {'key': 'model', 'endpoint': None})
+        # 0.4.6: the result also lists exempt routes, and an unresolved route says why (R37).
+        self.assertEqual(locality.resolve_routes(None), {'complete': False, 'routes': [], 'exempt': []})
+        self.assertEqual(locality.resolve_routes({'model': 'bare-name'}, default_aux=())['routes'][0], {'key': 'model', 'endpoint': None, 'reason': 'bare_model'})
 
     def test_delegation_without_its_own_provider_inherits_the_main_route(self):
         config = mail_profile_shaped(delegation={'provider': '', 'model': ''})

@@ -179,7 +179,7 @@ class PairAndRequestChecks(BrokerBase):
         token = self.pair()
         status, _, raw = request(self.port, '/v1/status', token=token)
         self.assertEqual(status, 200)
-        self.assertEqual(json.loads(raw), {'plugin': '0.4.5', 'protocol': 3, 'profile': 'test', 'label': 'Chrome', 'links': ['test'],
+        self.assertEqual(json.loads(raw), {'plugin': '0.4.6', 'protocol': 3, 'profile': 'test', 'label': 'Chrome', 'links': ['test'],
                                            'extensionConnected': False, 'pairings': [{'label': 'Chrome', 'connected': False}],
                                            'chat': {'available': True, 'reason': None}})
         self.connect(token)

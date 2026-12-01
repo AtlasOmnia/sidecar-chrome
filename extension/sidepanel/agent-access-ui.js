@@ -103,13 +103,18 @@
     }
     const scripts = switchRow('scripts-row', 'Scripts may use this Chrome',
       "On: this profile's own scripts (no AI model) may run browser tools here, always under the cron rules: granted sites and its own agent tabs only, never waiting for you.", 'scripts')
-    const uploads = switchRow('uploads-row', 'Unattended uploads on granted sites',
-      "On: its cron jobs and scripts may attach files from the folders in its upload_dirs setting to its own agent tabs on granted sites without asking. Off: uploads ask (cron fails fast).", 'unattended-uploads')
+    const uploads = switchRow('uploads-row', 'Allow unattended uploads',
+      "On: its cron jobs and scripts may attach files from the folders in its upload_dirs setting to its own agent tabs on granted sites without asking. Off (default): their uploads are refused, since no one is there to approve them.", 'unattended-uploads')
     // R27 (review F2): the switch approves this folder set; /sidecar-chrome doctor shows the same code. A
     // different set (upload_dirs changed) turns the switch off.
     const folderSet = document.createElement('small')
     folderSet.className = 'folder-set'
     uploads.label.querySelector('span')?.append(folderSet)
+    // 0.4.6: upload folders and the switch belong together. With folders configured and the switch off, say right here
+    // that no one can approve an unattended upload. The panel never turns the switch on itself.
+    const uploadsNote = document.createElement('p')
+    uploadsNote.className = 'note uploads-coupling'
+    uploadsNote.hidden = true
 
     const grantsTitle = document.createElement('p')
     grantsTitle.className = 'grant-title'
@@ -181,8 +186,8 @@
     })
     input.addEventListener('input', event => { typedValue = event.isTrusted ? input.value : null; input.removeAttribute('aria-invalid'); error.textContent = ''; confirmOrigin = null; confirm.hidden = true })
 
-    item.append(head, toggleLabel, unattendedLabel, scripts.label, uploads.label, grantsTitle, grants, none, form, error, confirm, hint)
-    const card = { item, toggle, unattended, scripts: scripts.input, uploads: uploads.input, folderSet, grants, none, input, remove, add, error, profile, signature: '',
+    item.append(head, toggleLabel, unattendedLabel, scripts.label, uploads.label, uploadsNote, grantsTitle, grants, none, form, error, confirm, hint)
+    const card = { item, toggle, unattended, scripts: scripts.input, uploads: uploads.input, folderSet, uploadsNote, grants, none, input, remove, add, error, profile, signature: '',
       askConfirm(origin) { confirmOrigin = origin; confirm.textContent = `Grant ${origin.replace(/^https?:\/\//, '')} anyway`; confirm.setAttribute('aria-describedby', error.id); confirm.hidden = false },
       clearConfirm() { confirmOrigin = null; confirm.hidden = true } }
     cards.set(profile, card)
@@ -191,7 +196,7 @@
 
   // 0.4.0 Mail Lane: a grant's lane and mail options. Saved only by a trusted click on Save (after a trusted press on
   // it); the worker validates everything again and revokes pending approvals of the profile on any change.
-  function grantOptionsEditor(card, origin, saved = {}) {
+  function grantOptionsEditor(card, origin, saved = {}, issueList = null) {
     const box = document.createElement('details')
     box.className = 'grant-options'
     const summary = document.createElement('summary')
@@ -222,11 +227,51 @@
     note.className = 'hint'
     note.textContent = 'Draft and read lanes turn generic clicks, typing and keys off on this site for this profile; it uses the mail tools instead and never sends. Local model only: page content goes only to a profile whose every model route is one of these exact endpoints.'
     box.append(summary, field('Lane', select), field('Expected account', account), field('Local model only', local), field('Allowed model endpoints (one per line)', endpoints), save, note)
+    const issues = modelRouteIssues(card, origin, issueList)
+    if (issues) { box.append(issues); box.open = true }
     return box
   }
 
+  // 0.4.6: the model routes a local-model-only refusal named on this site. A route with an endpoint gets "Allow this
+  // endpoint for <site>" (a trusted press and click, exactly that endpoint; the worker checks it was refused here). A
+  // route without one (automatic provider selection and the like) can only be fixed in the profile's config.yaml.
+  const ROUTE_REASONS = { auto: 'automatic provider selection, which can fall back to other providers', bare_model: 'a model name without a provider',
+    no_provider: 'no provider', unknown_provider: 'an unknown provider', no_url: 'a provider without a base URL', invalid_url: 'a base URL that is not plain http(s)',
+    external_memory: 'an external memory provider', unresolved: 'not resolvable', routes_unknown: 'the route list is missing or incomplete' }
+  function modelRouteIssues(card, origin, list) {
+    if (!Array.isArray(list) || !list.length) return null
+    const wrap = document.createElement('div')
+    wrap.className = 'model-route-issues'
+    const title = document.createElement('p')
+    title.className = 'hint'
+    title.textContent = 'Refused model routes on this site (page content stayed in Chrome):'
+    const routes = document.createElement('ul')
+    for (const route of list.slice(0, 32)) {
+      const row = document.createElement('li')
+      row.textContent = route.endpoint
+        ? `${route.key}: ${route.host} (${route.endpoint}) is not on this list.`
+        : `${route.key}: no endpoint (${ROUTE_REASONS[route.reason] || 'not resolvable'}). Set it in this profile's config.yaml; it cannot be allowed here.`
+      routes.append(row)
+    }
+    wrap.append(title, routes)
+    const site = origin.replace(/^https?:\/\//, '')
+    for (const endpoint of [...new Set(list.map(route => route.endpoint).filter(value => typeof value === 'string'))]) {
+      const allow = document.createElement('button')
+      allow.type = 'button'
+      allow.className = 'secondary-button compact model-endpoint-allow'
+      allow.textContent = `Allow this endpoint for ${site}`
+      allow.setAttribute('aria-label', `Allow ${endpoint} for ${origin} (${card.profile})`)
+      allow.addEventListener('click', event => {
+        if (!event.isTrusted || !intended(allow)) { render(); return }
+        send({ action: 'grant-allow-endpoint', profile: card.profile, origin, endpoint })
+      })
+      wrap.append(allow)
+    }
+    return wrap
+  }
+
   function renderGrants(card, entry) {
-    const signature = JSON.stringify([entry.grants, entry.grantOptions || {}])
+    const signature = JSON.stringify([entry.grants, entry.grantOptions || {}, entry.modelRouteIssues || {}])
     if (card.signature === signature) return
     const hadFocus = card.grants.contains(document.activeElement)
     card.grants.replaceChildren(...entry.grants.map(origin => {
@@ -240,7 +285,7 @@
       button.textContent = 'Remove'
       button.setAttribute('aria-label', `Remove ${origin} for ${card.profile}`)
       button.addEventListener('click', trusted(() => send({ action: 'grant-remove', profile: card.profile, origin })))
-      row.append(text, button, grantOptionsEditor(card, origin, entry.grantOptions?.[origin]))
+      row.append(text, button, grantOptionsEditor(card, origin, entry.grantOptions?.[origin], entry.modelRouteIssues?.[origin]))
       return row
     }))
     card.none.hidden = entry.grants.length > 0
@@ -318,6 +363,11 @@
       card.folderSet.textContent = set && Number.isSafeInteger(set.count) && typeof set.digest === 'string'
         ? `Folder set ${set.digest.slice(0, 12)} (${set.count} folder${set.count === 1 ? '' : 's'}). If upload_dirs changes, this turns off.`
         : 'Folder set unknown until Hermes (plugin 0.2.1 or later) is connected.'
+      const folders = set && Number.isSafeInteger(set.count) && set.count > 0 ? `${set.count} folder${set.count === 1 ? '' : 's'}` : null
+      card.uploadsNote.hidden = !folders || entry.unattendedUploads === true
+      card.uploadsNote.textContent = !folders ? '' : entry.unattendedOnly !== false
+        ? `${profile} runs unattended only, so no one can approve its uploads. To let it attach files from these ${folders} on granted sites, turn on 'Allow unattended uploads' above (off by default).`
+        : `Its cron jobs and scripts cannot wait for approval, so no one can approve their uploads. To let them attach files from these ${folders} on granted sites, turn on 'Allow unattended uploads' above (off by default).`
       for (const control of [card.toggle, card.unattended, card.scripts, card.uploads, card.input, card.remove, card.add]) control.disabled = disabled
       renderGrants(card, entry)
     })
@@ -336,6 +386,7 @@
     'grant-add': r => `${r.origin} added for ${r.profile}.`,
     'grant-remove': r => `${r.origin} removed for ${r.profile}.`,
     'grant-options': r => `${r.origin} for ${r.profile}: ${r.lane} lane saved.`,
+    'grant-allow-endpoint': r => `${r.endpoint} allowed for ${r.origin} (${r.profile}).`,
     'my-tabs': r => `${r.profile} ${r.value ? 'may use your tabs' : 'uses only its agent tabs'}.`,
     'unattended-only': r => `${r.profile}: ${r.value ? 'unattended only (cron rules for every request)' : 'chats may ask you for approval'}.`,
     'scripts': r => `${r.profile}: ${r.value ? 'its scripts may use this Chrome (cron rules)' : 'scripts refused'}.`,

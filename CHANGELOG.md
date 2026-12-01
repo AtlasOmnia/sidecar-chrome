@@ -1,5 +1,47 @@
 # Changelog
 
+## Extension 0.4.6, plugin 0.4.6 — friction fixes (R37)
+
+What broke: on a mail profile with a local-model-only Outlook grant, the model-endpoint check answered a bare
+`model_not_allowed` (first for automatic-provider auxiliary routes, then for the main model's endpoint) without saying
+which routes or hosts; an "Unattended only" profile with approved upload folders got `needs_approval` from
+`chrome_mail_draft_attach` with nobody to approve and no mention of the switch that fixes it; other refusals did not name
+the setting that would allow them.
+
+- **Model-route scope.** Every route the check reads was reviewed against the Hermes source (table in
+  `docs/safety.md`, "Model routes the local-model check reads"). All of them can receive conversation or tool output
+  and stay checked. The one exemption the source proves: `auxiliary.title_generation` with `enabled: false` (the boolean)
+  is never called, so it is listed as exempt. `provider: auto` still never passes (it can fall back to other
+  providers). New and stricter: each auxiliary task's own `fallback_chain` entries are now checked routes.
+- **Failing-route diagnostics.** `model_not_allowed` keeps its code and first `routeKey` and adds `routes`: every failing
+  route (up to 32) by key with its endpoint's host only and the reason (`not_listed`, `auto`, `bare_model`, `no_provider`,
+  `unknown_provider`, `no_url`, `invalid_url`, `external_memory`, `unresolved`, `routes_unknown`). `chrome_mail_ready`
+  returns the same list (`modelRoutes`); `/sidecar-chrome doctor` lists every checked route by name with its host or
+  reason, and the exempt ones.
+- **Allow this endpoint for <site>.** Under a local-model-only grant's lane and mail options the panel lists the refused
+  routes; a route with an endpoint gets a button that adds exactly that endpoint to that grant, after the same trusted
+  press and click as Save options. The worker accepts only an endpoint a refused route of that profile used on a page
+  the grant covers (memory only), revokes issued authorizations like any options change, and logs the protected
+  decision `model endpoint allowed`. Routes without an endpoint can only be fixed in `config.yaml`. Nothing is allowed
+  automatically.
+- **Unattended uploads.** The switch is now named **Allow unattended uploads** (default off; same folder-set binding).
+  A profile card with upload folders and the switch off says right there that no one can approve its uploads. An
+  unattended upload refused only because the switch is off keeps `needs_approval` but says "No one is available to approve
+  this upload: turn on 'Allow unattended uploads' for <profile> in Sidecar settings > Hermes profiles and cron jobs";
+  doctor says the same next to the folder set. No rule is relaxed.
+- **Every refusal names its fix.** 25 refusal codes gain `error.fix` (`fixId` + one sentence naming the panel location
+  or command; table in `docs/safety.md`). Codes are unchanged. The sentence carries only the calling profile and the
+  site origin. The decision log shows the fix on `needs approval (cron)`, `mail result: <code>` and a new routine entry
+  `refused: <code>` (time, tool, origin, profile, effective caller, fix; no tab ids, targets, files or content).
+  The stale cron remediation label "Sites cron jobs may use" now matches the panel ("Sites that run without asking").
+- Still refused: every route that can receive content and is not on the grant's list, `auto` routes, unresolved routes,
+  missing or incomplete route lists, uploads without the switch on unattended runs, and everything refused before.
+- Tests: new `test_r37_friction.py` (plugin), `r37-friction.test.js` (extension) and `access-ui.test.mjs` with a minimal
+  panel DOM (side panel). On the 0.4.5 code the new tests failed first: plugin 14 of 17 (the rest are guard tests that
+  already held; without the new table module the file does not import), extension 7 of 8, side panel 3 of 4. Two existing
+  assertions were widened for the new fields (`resolve_routes` result shape; the private-log key list now allows `fixId`
+  and `fix`). Local suites only (macOS); no cross-platform CI and no live Chrome or real-site run for this candidate.
+
 ## Extension 0.4.5, plugin 0.4.5 — direct background Outlook attachments (R36 final)
 
 - The ribbon becomes an inert CSS-hidden measuring copy in an occluded window. Attach now assigns approved PDF

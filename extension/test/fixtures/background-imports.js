@@ -14,6 +14,8 @@ module.exports = async function backgroundImports() {
     ...(await load('src/access-controls.mjs')),
     ...(await load('src/site-grants.mjs')),
     ...(await load('src/tool-classes.mjs')),
+    // 0.4.6: the refusal fix table (fixIdFor).
+    ...(await load('src/refusal-fixes.mjs')),
     // Only the pure record parser: tests inject their own createBrokerClient.
     pairingRecord: (await load('src/broker-client.js')).pairingRecord,
     // 0.4.0: the worker maps mail result codes for its decision log with the broker's own mapper.

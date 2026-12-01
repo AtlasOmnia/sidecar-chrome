@@ -45,7 +45,8 @@ import uuid
 
 from . import proto3
 from .catalog import validate
-from .locality import frame_value
+from .locality import REASON_TEXT as LOCALITY_REASON_TEXT, frame_value
+from . import refusal_fixes
 from .chat_bridge import (BoundedHTTPServer, ChatError, _DeadlineReader,
                           _refusal_response)
 from .pairing import (EXTENSION_RE, PairProtocolOutdated, StateNotPrivate, drop_command_key, remove_file,
@@ -53,7 +54,7 @@ from .pairing import (EXTENSION_RE, PairProtocolOutdated, StateNotPrivate, drop_
 from .uploads import REASONS as UPLOAD_REASONS, UploadRefused, folder_digest, resolve as resolve_upload, valid_name as valid_upload_name
 from .ws import WebSocket, WebSocketError, accept_key
 
-VERSION = '0.4.5'
+VERSION = '0.4.6'
 PROTOCOL = proto3.PROTOCOL
 NOT_RUNNING = 'Sidecar for Chrome is not running: start the Hermes gateway with the atlas-sidecar-chrome plugin enabled.'
 NOT_CONNECTED = 'Chrome is not connected: open Chrome and the Sidecar panel, or pair with /sidecar-chrome pair.'
@@ -150,6 +151,33 @@ LANE_HINTS = {'chrome.click': 'chrome_mail_open', 'chrome.clickByText': 'chrome_
               'chrome.keypress': 'chrome_mail_draft_save', 'chrome.clipboard.pasteText': 'chrome_mail_draft_update',
               'chrome.uploadFile': 'chrome_mail_draft_update', 'chrome.selection.set': 'chrome_mail_open'}
 _ROUTE_KEY_RE = re.compile(r'^[A-Za-z0-9_.:\[\]-]{1,80}$')
+# 0.4.6: a failing route's host (host[:port] only) and why it failed (locality.REASONS plus the extension's own).
+_HOST_RE = re.compile(r'^(?:[a-z0-9-]{1,63}\.){0,126}[a-z0-9-]{1,63}(?::[0-9]{1,5})?$|^\[[0-9a-f:.]{2,45}\](?::[0-9]{1,5})?$')
+ROUTE_FAIL_TEXT = dict(LOCALITY_REASON_TEXT, not_listed="endpoint not on this site grant's allowed list",
+                       unresolved='no endpoint', routes_unknown="the profile's route list is missing or incomplete")
+MAX_FAILING_ROUTES = 32
+_ORIGIN_CODES = frozenset({'needs_approval', 'model_not_allowed', 'lane_refused', 'account_mismatch', 'account_unknown'})
+UNATTENDED_UPLOAD_MESSAGE = ("No one is available to approve this upload: turn on 'Allow unattended uploads' for this Hermes "
+                             'profile in Sidecar settings > Hermes profiles and cron jobs. Nothing was uploaded.')
+
+
+def _failing_routes(value):
+    """The extension's failing-route list, validated: [{key, host (or None), reason}], at most 32, nothing else."""
+    out = []
+    for item in value[:MAX_FAILING_ROUTES] if isinstance(value, list) else []:
+        if not isinstance(item, dict):
+            continue
+        key, host, reason = item.get('key'), item.get('host'), item.get('reason')
+        if (isinstance(key, str) and _ROUTE_KEY_RE.fullmatch(key) and reason in ROUTE_FAIL_TEXT
+                and (host is None or (isinstance(host, str) and len(host) <= 300 and _HOST_RE.fullmatch(host)))):
+            out.append({'key': key, 'host': host, 'reason': reason})
+    return out
+
+
+def _route_text(route):
+    if route['host']:
+        return '%s (%s: %s)' % (route['key'], route['host'], ROUTE_FAIL_TEXT[route['reason']])
+    return '%s (no endpoint: %s)' % (route['key'], ROUTE_FAIL_TEXT[route['reason']])
 # 0.4.1: mail codes that may report a draft left behind, and the extension's draft id shape.
 MAIL_DRAFT_CODES = frozenset({'mail_op_failed', 'mail_item_not_found', 'draft_not_found', 'account_mismatch', 'account_unknown',
                               'adapter_version_unknown'})
@@ -253,6 +281,20 @@ def _extension_failure(error):
     if code == 'model_not_allowed' and isinstance(route, str) and _ROUTE_KEY_RE.fullmatch(route):
         result['error']['routeKey'] = route
         result['error']['message'] = 'Route ' + route + ' is not allowed. ' + result['error']['message']
+    # 0.4.6: every failing route by name with its host (never a path, query or key) or why it has no endpoint.
+    routes = _failing_routes(error.get('routes')) if code == 'model_not_allowed' else []
+    if routes:
+        result['error']['routes'] = routes
+        result['error']['message'] = ('Page content stays in Chrome: these model routes of this Hermes profile are not allowed '
+                                      'by the site grant: ' + '; '.join(_route_text(r) for r in routes) + '.')
+    # 0.4.6: the extension may name a more specific fix (refusal_fixes.attach keeps only one allowed for the code) and
+    # the target origin the fix sentence names.
+    fix = refusal_fixes.fix_id(code, error.get('fixId'))
+    if fix:
+        result['error']['fix'] = {'fixId': fix}
+    origin = error.get('origin')
+    if code in _ORIGIN_CODES and isinstance(origin, str) and _ORIGIN_RE.fullmatch(origin):
+        result['error']['origin'] = origin
     # 0.4.1: a failed mail draft operation that left a draft in Drafts (Outlook creates it when compose opens).
     if code in MAIL_DRAFT_CODES and error.get('draftLeftBehind') is True:
         draft_id = error.get('draftId')
@@ -274,6 +316,9 @@ def _extension_failure(error):
         result['error']['message'] = (f'Chrome needs approval for {action} on {origin} and nobody can give it now: '
                                       'add a site grant for that site and this Hermes profile in the Sidecar panel '
                                       '(Settings), or run the action from a chat.')
+    # 0.4.6: an unattended upload refused only because "Allow unattended uploads" is off says so (code unchanged).
+    if code == 'needs_approval' and result['error'].get('fix', {}).get('fixId') == 'allow_unattended_uploads':
+        result['error']['message'] = UNATTENDED_UPLOAD_MESSAGE
     return result
 
 

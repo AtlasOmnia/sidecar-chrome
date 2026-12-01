@@ -1,6 +1,6 @@
 # Sidecar for Chrome
 
-**Hermes Agent, in your Chrome side panel.** By Atlas Omnia · **0.4.5**
+**Hermes Agent, in your Chrome side panel.** By Atlas Omnia · **0.4.6**
 
 Sidecar for Chrome is a Hermes Agent plugin and companion Chrome extension that lets Hermes work in your own signed-in Chrome, with chat and action approvals in Chrome's side panel. Read pages, find controls, navigate, type, capture screenshots and upload approved files without moving your browsing into a separate automation session. Use it from the panel, your Hermes chats, scheduled jobs or deterministic scripts; the local gateway connects the two components without a native messaging host, MCP bridge or Node service.
 
@@ -45,7 +45,7 @@ See [CHANGELOG.md](CHANGELOG.md) for version history and detailed operational no
 
 Requirements: **Chrome 140+**, **Hermes Agent 0.23.1+** with plugin lifecycle/command support, a configured model, and a local gateway on the same computer as Chrome. Native Windows is supported; a WSL-to-Windows or network-forwarded setup is not covered. Use `hermes -p <profile> …` consistently when installing into a named profile.
 
-**Distribution status:** 0.4.5 is a pre-publication candidate. Release and repository links describe the intended public route; do not assume downloadable artifacts or a catalog listing are available yet.
+**Distribution status:** 0.4.6 is a pre-publication candidate. Release and repository links describe the intended public route; do not assume downloadable artifacts or a catalog listing are available yet.
 
 ### 1. Install the Hermes plugin
 
@@ -89,16 +89,16 @@ Start `hermes gateway run`. If the intended gateway is already running, restart 
 
 ### 3. Load the extension
 
-Once published, get `sidecar-chrome-extension-0.4.5.zip` and `SHA256SUMS` from [Releases](https://github.com/AtlasOmnia/sidecar-chrome/releases). Check the archive before extracting:
+Once published, get `sidecar-chrome-extension-0.4.6.zip` and `SHA256SUMS` from [Releases](https://github.com/AtlasOmnia/sidecar-chrome/releases). Check the archive before extracting:
 
 ```sh
 # macOS
-shasum -a 256 sidecar-chrome-extension-0.4.5.zip
+shasum -a 256 sidecar-chrome-extension-0.4.6.zip
 ```
 
 ```powershell
 # Windows
-Get-FileHash .\sidecar-chrome-extension-0.4.5.zip -Algorithm SHA256
+Get-FileHash .\sidecar-chrome-extension-0.4.6.zip -Algorithm SHA256
 ```
 
 Compare with `SHA256SUMS`. Checksums verify integrity, not publisher identity: releases are **unsigned, without attestations**.
@@ -148,7 +148,7 @@ For deterministic or `no_agent` jobs, enable **Scripts may use this Chrome** for
 echo '{}' | hermes -p automation sidecar-chrome call chrome_ready -
 ```
 
-Scripts use the gateway's authenticated command path and always follow unattended rules. **Unattended uploads on granted sites** is a separate opt-in, bound to the configured `upload_dirs` folder set. For mail work, use `chrome_mail_open_tab`, `chrome_mail_ready` and the dedicated mail tools; do not substitute generic clicks. Detailed [cron, script and upload notes](CHANGELOG.md#operational-reference-carried-forward-from-the-pre-045-readme) and [mail-lane safety](docs/safety.md) cover permissions, readiness, attachments and uncertain results.
+Scripts use the gateway's authenticated command path and always follow unattended rules. **Allow unattended uploads** is a separate opt-in (off by default), bound to the configured `upload_dirs` folder set; the profile card says when a profile has upload folders but no one can approve its uploads. Every refusal names the setting or command that fixes it (`error.fix`, also shown in the decision log). For mail work, use `chrome_mail_open_tab`, `chrome_mail_ready` and the dedicated mail tools; do not substitute generic clicks. Detailed [cron, script and upload notes](CHANGELOG.md#operational-reference-carried-forward-from-the-pre-045-readme) and [mail-lane safety](docs/safety.md) cover permissions, readiness, attachments and uncertain results.
 
 ## Safety and privacy
 

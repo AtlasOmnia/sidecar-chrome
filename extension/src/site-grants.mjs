@@ -230,6 +230,24 @@ export function modelRoutesVerdict(models, allowed = []) {
   }
   return { ok: true }
 }
+// 0.4.6: every route the verdict above would refuse (same comparison), for diagnostics: key, the normalized endpoint
+// (kept inside the extension for the panel's "Allow this endpoint"), its host only (what the model is told) and why.
+// A missing or incomplete route list is one 'model_routes' entry. At most 32 entries.
+export const ROUTE_FAIL_REASONS = Object.freeze(['not_listed', 'unresolved', 'routes_unknown', 'auto', 'bare_model', 'no_provider', 'unknown_provider', 'no_url', 'invalid_url', 'external_memory'])
+export const MAX_FAILING_ROUTES = 32
+export function modelRoutesFailing(models, allowed = []) {
+  if (!models || models.complete !== true || !Array.isArray(models.routes) || !models.routes.length) return [{ key: 'model_routes', endpoint: null, host: null, reason: 'routes_unknown' }]
+  const out = []
+  for (const route of models.routes) {
+    let endpoint = null
+    try { endpoint = route.endpoint === null ? null : normalizeModelEndpoint(route.endpoint) } catch { endpoint = null }
+    if (endpoint !== null && allowed.includes(endpoint)) continue
+    const reason = endpoint !== null ? 'not_listed' : ROUTE_FAIL_REASONS.slice(3).includes(route.reason) ? route.reason : 'unresolved'
+    out.push({ key: route.key, endpoint, host: endpoint === null ? null : new URL(endpoint).host, reason })
+    if (out.length >= MAX_FAILING_ROUTES) break
+  }
+  return out
+}
 
 const isWeb = raw => { try { return ['http:', 'https:'].includes(new URL(raw).protocol) } catch { return false } }
 

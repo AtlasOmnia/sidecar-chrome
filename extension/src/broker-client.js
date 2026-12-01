@@ -5,6 +5,7 @@
 // K = HMAC-SHA256(T, "sidecar-chrome/k1") and the public pairing id, and sends nothing but a
 // secret-free `hello` until the listener has proven, for this connection and this port, that it holds K.
 import { folderSets } from './access-controls.mjs'
+import { fixIdFor } from './refusal-fixes.mjs'
 
 export const KEEPALIVE_ALARM = 'sidecar-broker-keepalive'
 // 0.3.0: Chrome's shortest alarm period (30 s, Chrome 120+). An MV3 worker that was stopped while the broker was
@@ -203,10 +204,23 @@ export function brokerError(error) {
   // needs_approval may name the action and origin (protocol 2); origin only, never paths or page content.
   if (mapped === 'needs_approval') {
     if (typeof error.action === 'string' && /^chrome\.[A-Za-z.]{1,60}$/.test(error.action)) result.action = error.action
-    if (typeof error.origin === 'string' && /^https?:\/\/[A-Za-z0-9.-]+(?::\d{1,5})?$/.test(error.origin)) result.origin = error.origin
   }
+  // 0.4.6: the target origin (for the fix sentence) on refusals tied to a site grant.
+  if (['needs_approval', 'model_not_allowed', 'lane_refused', 'account_mismatch', 'account_unknown'].includes(mapped) &&
+      typeof error.origin === 'string' && /^https?:\/\/[A-Za-z0-9.-]+(?::\d{1,5})?$/.test(error.origin)) result.origin = error.origin
+  // 0.4.6: every failing model route by key, host only and reason (validated; never an endpoint path or key).
+  if (mapped === 'model_not_allowed' && Array.isArray(error.routes)) {
+    result.routes = error.routes.filter(route => route && typeof route.key === 'string' && /^[A-Za-z0-9_.:[\]-]{1,80}$/.test(route.key) &&
+      ROUTE_REASONS.includes(route.reason) && (route.host === null || (typeof route.host === 'string' && HOST.test(route.host))))
+      .slice(0, 32).map(({ key, host, reason }) => ({ key, host, reason }))
+  }
+  // 0.4.6: the fix the worker chose, only when it is one allowed for this code (the broker validates it again).
+  const fixId = fixIdFor(mapped, error?.fixId)
+  if (fixId && fixId === error?.fixId) result.fixId = fixId
   return result
 }
+const ROUTE_REASONS = ['not_listed', 'unresolved', 'routes_unknown', 'auto', 'bare_model', 'no_provider', 'unknown_provider', 'no_url', 'invalid_url', 'external_memory']
+const HOST = /^(?:[a-z0-9-]{1,63}\.){0,126}[a-z0-9-]{1,63}(?::\d{1,5})?$|^\[[0-9a-f:.]{2,45}\](?::\d{1,5})?$/
 export function createBrokerClient({ chrome, dispatch, onDisconnect = () => {}, WebSocket: Socket = globalThis.WebSocket,
   timers = globalThis, now = () => Date.now(), getLinks = () => [], onLinkRequest = (_request, reply) => reply(false),
   onUploadFolders = () => {}, onReadiness = async () => null }) {

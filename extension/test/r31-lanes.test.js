@@ -211,7 +211,8 @@ test('R31 3.2 private log: mail entries on a localModelOnly grant keep op, origi
   for (const secret of [...fixture, 'Secret reply body', 'AAQkFIX001', 'AAQkFIX002', draft.draftId]) assert.ok(!text.includes(secret), secret)
   for (const entry of entries) {
     assert.equal(entry.private, true)
-    assert.deepEqual(Object.keys(entry).filter(key => !['time', 'tool', 'site', 'decision', 'private', 'op', 'msgIdHash', 'profile', 'caller'].includes(key)), [])
+    // 0.4.6 (R37): a refused operation also keeps its fix id and sentence (built from the code, profile and site only).
+    assert.deepEqual(Object.keys(entry).filter(key => !['time', 'tool', 'site', 'decision', 'private', 'op', 'msgIdHash', 'profile', 'caller', 'fixId', 'fix'].includes(key)), [])
     assert.equal(entry.site, OWA)
   }
   const results = entries.filter(entry => entry.decision.startsWith('mail result: ')).map(entry => [entry.op, entry.decision.slice(13)])
