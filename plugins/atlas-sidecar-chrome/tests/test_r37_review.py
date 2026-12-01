@@ -25,6 +25,7 @@ def pinned(**aux_overrides):
     """Every route (main, delegation, every Hermes aux task and side_question) pinned to ENDPOINT via a providers: entry."""
     local = {'provider': 'custom:gpu-box', 'model': 'local/model'}
     aux = {task: dict(local) for task in HERMES_AUX_TASKS + ('side_question',)}
+    aux['vision'] = dict(local, base_url=ENDPOINT)   # re-review: vision needs its own base_url (vision_fallback)
     aux.update(aux_overrides)
     return {'model': {'default': 'local/model', 'provider': 'custom:gpu-box', 'base_url': ENDPOINT},
             'providers': {'gpu-box': {'base_url': ENDPOINT}, 'cloud': {'base_url': CLOUD}},

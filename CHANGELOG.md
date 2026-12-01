@@ -52,14 +52,16 @@ the setting that would allow them.
   `resolve_provider_client()` on a 900-case corpus (fake keys, sockets blocked, scratch home) and requires every route
   Sidecar resolves to go to the same host in Hermes. The traced Hermes version (0.23.5) is stated; doctor warns on
   another. Still supported: a main model on `openai-codex` with its codex endpoint allowed and every other route on
-  `custom` with a local `base_url`. Stricter than the review build everywhere; the only route that passes and 0.4.5
+  `custom` with a local `base_url`. Found while verifying: `auxiliary.vision` without its own `base_url` falls back in
+  Hermes to automatic vision backends (OpenRouter, Nous Portal, DeepInfra) when its provider has no credentials, even
+  with a pinned main model; such a vision route is now refused as `vision_fallback`. Stricter than the review build everywhere; the only route that passes and 0.4.5
   refused remains a built-in under its canonical id whose real endpoint is on the grant's allowlist.
 - **Fail closed (review).** The route list is incomplete (every page read refused, doctor says why) when Hermes's
   default auxiliary tasks cannot be read, when there are more than 64 routes, or when a route name cannot be reported.
 - **Failing-route diagnostics.** `model_not_allowed` keeps its code and first `routeKey` and adds `routes`: every failing
   route (up to 32, never dropped) by key, reason (`not_listed`, `auto`, `bare_model`, `no_provider`, `unknown_provider`,
   `no_url`, `invalid_url`, `external_memory`, `conflicting_url`, `main_not_pinned`, `unsupported`, `dynamic_endpoint`,
-  `provider_alias`, `conflicting_provider`, `disabled_provider`, `unresolved`, `routes_unknown`) and class (`local` = this computer, `remote`). The model never gets a host (review); `chrome_mail_ready`
+  `provider_alias`, `conflicting_provider`, `disabled_provider`, `vision_fallback`, `unresolved`, `routes_unknown`) and class (`local` = this computer, `remote`). The model never gets a host (review); `chrome_mail_ready`
   returns the same list (`modelRoutes`). `/sidecar-chrome doctor` lists every checked route by name with its host or
   reason and what the check does not read (per-job cron pins, `/model` and `/moa` switches, launch flags, environment
   variables).
@@ -105,7 +107,8 @@ the setting that would allow them.
   `side_question` route in fixtures). Re-review fixes: new `test_r37_certain.py`, `test_r37_differential.py`
   (plugin), `r37-rereview.test.js` (extension) and `access-ui-rereview.test.mjs` (side panel); on the regression-fix
   build (`9a1a239`) the differential found 231 routes where Sidecar named an endpoint Hermes does not use, and the new
-  tests failed 18 (plugin, with Hermes importable), 5 of 5 (extension) and 4 of 4 (side panel). Tests whose behaviour
+  tests failed 18 (plugin, with Hermes importable), 5 of 5 (extension) and 4 of 4 (side panel); the `vision_fallback`
+  tests failed 2 of 3 (plugin), 1 (extension) and 1 (side panel) before that rule. Tests whose behaviour
   the re-review changed were updated (`custom:gpu-box` instead of `custom:local`, the one-time confirmation token). The
   Windows-only `ScriptFix` failure was a test fixture pointing at a Hermes home that did not exist; the test now
   creates one. Local suites only (macOS); no cross-platform CI and no live Chrome or real-site run for this candidate.

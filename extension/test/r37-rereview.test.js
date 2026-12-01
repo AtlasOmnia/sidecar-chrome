@@ -94,7 +94,7 @@ test('R37 re-review: only localhost, 127.0.0.0/8 and ::1 are this computer', asy
 test('R37 re-review: the new route reasons reach the model and the panel unchanged', async () => {
   const { modelRoutesFailing, ROUTE_FAIL_REASONS } = await load('src/site-grants.mjs')
   const { brokerError } = await load('src/broker-client.js')
-  for (const reason of ['provider_alias', 'conflicting_provider', 'disabled_provider']) {
+  for (const reason of ['provider_alias', 'conflicting_provider', 'disabled_provider', 'vision_fallback']) {
     assert.ok(ROUTE_FAIL_REASONS.includes(reason), reason)
     const failing = modelRoutesFailing({ complete: true, routes: [route('model', null, reason)] }, [ENDPOINT])
     assert.equal(failing[0].reason, reason)
@@ -102,5 +102,5 @@ test('R37 re-review: the new route reasons reach the model and the panel unchang
     assert.equal(told.routes[0].reason, reason)
   }
   const source = require('node:fs').readFileSync(path.join(ext, 'sidepanel', 'agent-access-ui.js'), 'utf8')
-  for (const reason of ['provider_alias', 'conflicting_provider', 'disabled_provider']) assert.match(source, new RegExp(`${reason}: '[^']+'`))
+  for (const reason of ['provider_alias', 'conflicting_provider', 'disabled_provider', 'vision_fallback']) assert.match(source, new RegExp(`${reason}: '[^']+'`))
 })

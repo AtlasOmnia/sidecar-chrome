@@ -244,7 +244,8 @@
     dynamic_endpoint: 'a provider whose endpoint depends on the account, region or key',
     provider_alias: 'a provider alias; use the canonical provider name',
     conflicting_provider: 'a custom entry that matches a built-in provider name; rename it or use custom:<entry>',
-    disabled_provider: 'a providers: entry for this name is disabled' }
+    disabled_provider: 'a providers: entry for this name is disabled',
+    vision_fallback: 'a vision route without its own base_url; Hermes can fall back to other vision backends' }
   const LIST_SETTLE_MS = 500
   const reasonText = reason => (Object.hasOwn(ROUTE_REASONS, reason) ? ROUTE_REASONS[reason] : 'not resolvable')
   function issueView(card, origin) {

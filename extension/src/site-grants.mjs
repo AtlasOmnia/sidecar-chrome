@@ -236,7 +236,7 @@ export function modelRoutesVerdict(models, allowed = []) {
 // one 'model_routes' entry. At most 32 entries; a route is never dropped for its host's spelling.
 export const ROUTE_FAIL_REASONS = Object.freeze(['not_listed', 'unresolved', 'routes_unknown', 'auto', 'bare_model', 'no_provider', 'unknown_provider', 'no_url',
   'invalid_url', 'external_memory', 'conflicting_url', 'main_not_pinned', 'unsupported', 'dynamic_endpoint', 'provider_alias',
-  'conflicting_provider', 'disabled_provider'])
+  'conflicting_provider', 'disabled_provider', 'vision_fallback'])
 export const MAX_FAILING_ROUTES = 32
 // localhost, 127.0.0.0/8 and ::1: an endpoint on this computer (re-review N8: not *.localhost, which only some
 // resolvers map to loopback).

@@ -998,6 +998,16 @@ task), and every other route is refused.
 - **Auxiliary task with a `base_url` and no provider.** Hermes uses it only with an `api_key`; without one it uses
   `auto` (`agent/auxiliary_client.py:6033-6042`). Sidecar accepts a literal `api_key` only (a `key_env` or `${VAR}` key is
   not visible): otherwise `auto`.
+- **`auxiliary.vision` needs its own `base_url`.** When the vision task names a provider (built-in, `custom:<name>` or
+  `main`) without a task `base_url` and that provider yields no client (for example no credentials), Hermes falls back
+  to its automatic vision backends: the main provider, then OpenRouter, Nous Portal and DeepInfra, whether or not the
+  main provider is pinned (`agent/auxiliary_client.py` `_resolve_call_client`, `_vision_auto_route`; reproduced with
+  sockets blocked by calling Hermes's vision resolver the way that fallback does: a vision route on `xai-oauth` without
+  credentials, a main model on `openai-codex` without a login and an OpenRouter key present resolve to `openrouter.ai`). Credentials are not visible to Sidecar, so such a vision route
+  is refused (`vision_fallback`); with a task `base_url` Hermes never falls back. Other tasks are not affected: an
+  explicit provider without a client uses only the task's `fallback_chain` (checked) or fails, and the automatic chain
+  goes to the main model, the task chain and `fallback_providers` (all checked) and to discovery only when the main
+  provider is unset or `auto` (refused).
 - **`provider: main` on an auxiliary task.** Hermes swaps in the main model's provider name and keeps the task's own
   `base_url` (`agent/auxiliary_client.py:572` `_normalize_aux_provider`). When `model.provider` is unset, `auto` or
   `custom`, that becomes bare `custom` and can fall through to cloud API keys: refused (`main_not_pinned`). The safe pin
@@ -1011,7 +1021,7 @@ task), and every other route is refused.
 When the check refuses, `model_not_allowed` keeps its code and its first `routeKey`, and adds `routes`: every failing
 route (up to 32, never dropped) by key, why it failed (`not_listed`, or why it has no endpoint: `auto`, `bare_model`,
 `no_provider`, `unknown_provider`, `no_url`, `invalid_url`, `external_memory`, `conflicting_url`, `main_not_pinned`,
-`unsupported`, `dynamic_endpoint`, `provider_alias`, `conflicting_provider`, `disabled_provider`) and its class: `local`
+`unsupported`, `dynamic_endpoint`, `provider_alias`, `conflicting_provider`, `disabled_provider`, `vision_fallback`) and its class: `local`
 (an endpoint on this computer: `localhost`, `127.0.0.0/8`, `::1`; not `*.localhost`, which only some resolvers map to
 loopback) or `remote`.
 The model never gets a host: internal host names stay out of the conversation. `chrome_mail_ready` reports the same list

@@ -58,7 +58,7 @@ _AUTO = {'', 'auto'}
 # 0.4.6: why a route has no endpoint (diagnostics only: the extension refuses every one of them alike).
 REASONS = ('auto', 'bare_model', 'no_provider', 'unknown_provider', 'no_url', 'invalid_url', 'external_memory',
            'conflicting_url', 'main_not_pinned', 'unsupported', 'dynamic_endpoint', 'provider_alias',
-           'conflicting_provider', 'disabled_provider')
+           'conflicting_provider', 'disabled_provider', 'vision_fallback')
 REASON_TEXT = {
     'auto': 'automatic provider selection, which can fall back to other providers',
     'bare_model': 'a model name without a provider or base URL',
@@ -79,6 +79,9 @@ REASON_TEXT = {
                              'provider name, which Hermes uses on some paths and not on others (rename the entry or pin '
                              'the route to custom:<entry>)'),
     'disabled_provider': 'a providers: entry for this name has enabled: false (remove it or enable it)',
+    'vision_fallback': ('a vision route without its own base_url: when that provider has no credentials Hermes falls back '
+                        'to other vision backends (OpenRouter, Nous Portal, DeepInfra); give auxiliary.vision provider: '
+                        'custom with a base_url'),
 }
 # Hermes versions whose provider resolution these rules were traced in (and the differential test ran against).
 TRACED_HERMES_VERSIONS = ('0.23.5',)
@@ -751,7 +754,14 @@ class _Resolver:
             spec = aux.get(task)
             # A task the profile does not set runs with Hermes's default (provider: auto): not allowed. No task is ever
             # skipped (0.4.6 review: title_generation also serves llm.oneshot, which never reads enabled).
-            self.add('auxiliary.' + task, self.route(spec if isinstance(spec, dict) else {'provider': 'auto'}, (None, 'auto'), kind='aux'))
+            value = self.route(spec if isinstance(spec, dict) else {'provider': 'auto'}, (None, 'auto'), kind='aux')
+            if task == 'vision' and value[0] and not _text(_dict(spec).get('base_url')):
+                # Hermes's vision path: an explicit provider that yields no client (no credentials) and has no task
+                # base_url falls back to auto vision backends, OpenRouter, Nous Portal, DeepInfra, whether or not the
+                # main provider is pinned (agent/auxiliary_client.py _resolve_call_client, _vision_auto_route).
+                # Credentials are not visible here, so only a vision route with its own base_url is certain.
+                value = (None, 'vision_fallback')
+            self.add('auxiliary.' + task, value)
             if isinstance(spec, dict):
                 # The task's own fallback chain receives the same input when the task's route fails.
                 self.add_chain('auxiliary.%s.fallback_chain' % task, spec.get('fallback_chain'))

@@ -20,6 +20,7 @@ from .provider_fixture import (CODEX, ANTHROPIC, OPENROUTER, OPENAI, FIXTURE, WI
 
 def profile(model, **aux):
     tasks = {task: {'provider': 'custom:gpu-box', 'model': 'm'} for task in HERMES_AUX_TASKS + ('side_question',)}
+    tasks['vision'] = {'provider': 'custom:gpu-box', 'model': 'm', 'base_url': ENDPOINT}   # vision needs its own base_url
     tasks.update(aux)
     return {'model': model, 'providers': {'gpu-box': {'base_url': ENDPOINT}}, 'auxiliary': tasks, 'delegation': {'provider': 'custom:gpu-box'}}
 
@@ -44,8 +45,8 @@ class NamedProviders(unittest.TestCase):
         # A different base_url: Hermes uses it on one path (pooled credential) and not another (stored login).
         _, by = by_key(profile({'default': 'm', 'provider': 'openai-codex', 'base_url': 'https://proxy.example.com/codex'}))
         self.assertEqual(by['model'], (None, 'conflicting_url'))
-        _, by = by_key(profile({'default': 'm', 'provider': 'custom:gpu-box'}, vision={'provider': 'openai-codex', 'model': 'm'}))
-        self.assertEqual(by['auxiliary.vision'], (CODEX, None))
+        _, by = by_key(profile({'default': 'm', 'provider': 'custom:gpu-box'}, compression={'provider': 'openai-codex', 'model': 'm'}))
+        self.assertEqual(by['auxiliary.compression'], (CODEX, None))
 
     def test_anthropic_with_a_stale_local_base_url_is_api_anthropic_com(self):
         # Reviewer finding 5 stays fixed: Hermes sends this to api.anthropic.com, never to the local URL.
@@ -62,9 +63,9 @@ class NamedProviders(unittest.TestCase):
         self.assertEqual(by['auxiliary.vision'], (None, 'conflicting_url'), 'an aux base_url Hermes refuses is refused')
         # The aux path reads the main model's base_url under its own (narrower) predicate.
         _, by = by_key(profile({'default': 'm', 'provider': 'anthropic', 'base_url': 'https://res.example.azure.com/v1'},
-                               vision={'provider': 'anthropic', 'model': 'm'}))
+                               compression={'provider': 'anthropic', 'model': 'm'}))
         self.assertEqual(by['model'], ('https://res.example.azure.com/v1', None))
-        self.assertEqual(by['auxiliary.vision'], (ANTHROPIC, None))
+        self.assertEqual(by['auxiliary.compression'], (ANTHROPIC, None))
         # Without Hermes's own predicate, only api.anthropic.com is certain.
         _, by = by_key(profile({'default': 'm', 'provider': 'anthropic', 'base_url': ENDPOINT}), providers=FIXTURE)
         self.assertEqual(by['model'], (None, 'conflicting_url'))

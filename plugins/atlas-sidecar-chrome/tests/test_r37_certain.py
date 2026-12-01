@@ -205,6 +205,35 @@ class OtherRouteKinds(unittest.TestCase):
         self.assertTrue(value['complete'], 'custom with a base_url needs no catalog')
 
 
+class VisionFallback(unittest.TestCase):
+    """Found while verifying the differential: when auxiliary.vision names a provider without a base_url of its own and
+    that provider has no credentials, Hermes falls back to auto vision backends (the main provider, then OpenRouter,
+    Nous Portal, DeepInfra; agent/auxiliary_client.py _resolve_call_client, _vision_auto_route) without checking the
+    main provider is pinned. Credentials are not visible to Sidecar, so such a vision route is refused."""
+
+    def vision(self, spec):
+        cfg = config({'default': 'm', 'provider': 'openai-codex'}, {'vision': dict(spec, model='m')},
+                     providers={'gpu-box': {'base_url': ENDPOINT}})
+        return routes(cfg)[1]['auxiliary.vision']
+
+    def test_a_vision_route_without_its_own_base_url_is_refused(self):
+        for spec in ({'provider': 'openrouter'}, {'provider': 'xai-oauth'}, {'provider': 'openai-codex'},
+                     {'provider': 'custom:gpu-box'}, {'provider': 'main'}, {'provider': 'deepseek'}):
+            self.assertEqual(self.vision(spec), (None, 'vision_fallback'), spec)
+
+    def test_a_vision_route_with_its_own_base_url_keeps_its_endpoint(self):
+        self.assertEqual(self.vision({'provider': 'custom', 'base_url': ENDPOINT}), (ENDPOINT, None))
+        self.assertEqual(self.vision({'provider': 'custom:gpu-box', 'base_url': ENDPOINT}), (ENDPOINT, None))
+        self.assertEqual(self.vision({'base_url': ENDPOINT, 'api_key': 'k'}), (ENDPOINT, None))
+        # Other tasks are not affected: their explicit-provider fallback stays on checked routes.
+        cfg = config({'default': 'm', 'provider': 'openai-codex'}, {'compression': {'provider': 'openrouter', 'model': 'm'}})
+        self.assertEqual(routes(cfg)[1]['auxiliary.compression'], (OPENROUTER, None))
+
+    def test_doctor_explains_it(self):
+        self.assertIn('vision', locality.REASON_TEXT['vision_fallback'])
+        self.assertIn('base_url', locality.REASON_TEXT['vision_fallback'])
+
+
 class SupportedMailProfile(unittest.TestCase):
     """Keep this supported: a codex main model with every other route on this computer."""
 

@@ -70,7 +70,7 @@ class RouteScope(unittest.TestCase):
         self.assertNotIn('exempt', value, '0.4.6 review: there are no exempt routes')
 
     def test_an_auxiliary_tasks_own_fallback_chain_is_checked(self):
-        config = pinned(vision={'provider': 'custom:gpu-box', 'fallback_chain': [{'provider': 'custom:cloud'}, {'provider': 'openrouter'}]})
+        config = pinned(vision={'provider': 'custom:gpu-box', 'base_url': ENDPOINT, 'fallback_chain': [{'provider': 'custom:cloud'}, {'provider': 'openrouter'}]})
         by = {r['key']: r for r in resolve_routes(config, default_aux=())['routes']}
         self.assertEqual(by['auxiliary.vision']['endpoint'], ENDPOINT)
         self.assertEqual(by['auxiliary.vision.fallback_chain[0]']['endpoint'], CLOUD)
@@ -132,7 +132,9 @@ class RouteScope(unittest.TestCase):
 class SecurityRegression(unittest.TestCase):
     def test_a_content_receiving_aux_route_on_a_disallowed_endpoint_still_fails_the_check(self):
         for task in CONTENT_ROUTES:
-            routes = resolve_routes(pinned(**{task: {'provider': 'custom:cloud'}}), default_aux=HERMES_AUX_TASKS)
+            # vision also names its base_url (re-review: without one it is refused as vision_fallback).
+            spec = {'provider': 'custom:cloud', **({'base_url': CLOUD} if task == 'vision' else {})}
+            routes = resolve_routes(pinned(**{task: spec}), default_aux=HERMES_AUX_TASKS)
             got = failing(routes, [ENDPOINT])
             self.assertEqual(got, [{'key': 'auxiliary.' + task, 'endpoint': CLOUD, 'host': 'api.example.com', 'reason': 'not_listed',
                                     'class': 'remote'}], task)

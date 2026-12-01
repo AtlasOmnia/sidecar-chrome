@@ -88,9 +88,11 @@ test('R37 re-review panel: the remote confirmation needs the worker\'s token and
 test('R37 re-review panel: the new route reasons are explained', () => {
   const ui = panel()
   const none = (key, reason) => ({ key, endpoint: null, host: null, class: null, reason, at: 1000 })
-  ui.deliver(state({ 'mail-profile': [none('model', 'provider_alias'), none('auxiliary.vision', 'conflicting_provider'), none('cron.model_provider', 'disabled_provider')] }))
+  ui.deliver(state({ 'mail-profile': [none('model', 'provider_alias'), none('auxiliary.vision', 'conflicting_provider'), none('cron.model_provider', 'disabled_provider'),
+    none('auxiliary.vision.x', 'vision_fallback')] }))
   const text = ui.document.querySelector('.model-route-issues').textContent
   assert.match(text, /model: no endpoint \(a provider alias; use the canonical provider name\)/)
   assert.match(text, /auxiliary\.vision: no endpoint \(a custom entry that matches a built-in provider name/)
   assert.match(text, /cron\.model_provider: no endpoint \(a providers: entry for this name is disabled\)/)
+  assert.match(text, /auxiliary\.vision\.x: no endpoint \(a vision route without its own base_url/)
 })
