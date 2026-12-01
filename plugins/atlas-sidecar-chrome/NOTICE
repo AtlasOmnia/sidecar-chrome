@@ -1,0 +1,40 @@
+Sidecar for Chrome — Copyright 2026 Atlas Omnia
+
+Licensed under the Apache License, Version 2.0. See LICENSE.
+
+Includes a port of Hermes for Chrome, original
+MIT-licensed code and documentation owned by Atlas Omnia. This is our own MIT
+code; the Sidecar distribution is Apache-2.0. The MIT notice for ported portions:
+
+Copyright 2026 Atlas Omnia
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+Public Suffix List
+-----------------
+extension/src/public-suffix-list.mjs is generated from the Public Suffix List
+(https://publicsuffix.org/list/public_suffix_list.dat), maintained by the
+Mozilla Foundation and contributors. That file records the list's source URL,
+retrieval date and SHA-256. The list, and that file as a work derived from it,
+are subject to the Mozilla Public License, v. 2.0; a copy of the MPL is
+available at https://mozilla.org/MPL/2.0/. The source form of the list is
+available at the URL above. The rest of Sidecar remains Apache-2.0.
+
+Not affiliated with Google or Nous Research. Google Chrome is a trademark of
+Google LLC. Hermes Agent is developed by Nous Research. No endorsement implied.

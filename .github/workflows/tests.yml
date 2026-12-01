@@ -1,0 +1,94 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Atlas Omnia
+name: tests
+
+on:
+  push:
+    branches: [main, 'hotfix/**']
+  pull_request:
+
+permissions:
+  contents: read
+
+# Sidecar refuses to keep its state in a folder other users can change or that it does not own,
+# and the tests exercise that. CI therefore runs them the way the plugin is used: in a private
+# temporary folder, and on Windows as a standard (non-administrator) user, because files that an
+# elevated administrator creates are owned by the Administrators group rather than the user.
+jobs:
+  unit:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-latest, windows-latest]
+        python: ["3.11", "3.13"]
+    runs-on: ${{ matrix.os }}
+    env:
+      PYTHONDONTWRITEBYTECODE: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install pytest
+        run: python -m pip install --disable-pip-version-check pytest
+      - name: Python plugin and script tests (private temporary folder)
+        if: runner.os != 'Windows'
+        run: |
+          mkdir -m 700 "$RUNNER_TEMP/private"
+          TMPDIR="$RUNNER_TEMP/private" python -m pytest plugins/atlas-sidecar-chrome/tests scripts -q -p no:cacheprovider
+      - name: Python plugin and script tests (standard Windows user, private temporary folder)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $chars = [char[]]((48..57) + (65..90) + (97..122))
+          $password = -join (1..28 | ForEach-Object { $chars | Get-Random }) + 'aA1!'
+          $secure = ConvertTo-SecureString $password -AsPlainText -Force
+          New-LocalUser -Name sidecarci -Password $secure -PasswordNeverExpires | Out-Null
+          icacls $env:GITHUB_WORKSPACE /grant "sidecarci:(OI)(CI)M" /T /Q | Out-Null
+          git config --system --add safe.directory '*'
+          $tmp = Join-Path $env:RUNNER_TEMP 'sidecarci-tmp'
+          New-Item -ItemType Directory -Path $tmp | Out-Null
+          $acl = New-Object System.Security.AccessControl.DirectorySecurity
+          $acl.SetAccessRuleProtection($true, $false)
+          $acl.SetOwner([System.Security.Principal.NTAccount]'sidecarci')
+          foreach ($who in 'sidecarci', 'NT AUTHORITY\SYSTEM', 'BUILTIN\Administrators') {
+            $acl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule($who, 'FullControl', 'ContainerInherit,ObjectInherit', 'None', 'Allow')))
+          }
+          Set-Acl -Path $tmp -AclObject $acl
+          $python = (Get-Command python).Source
+          $log = Join-Path $env:GITHUB_WORKSPACE 'ci-python.log'
+          $script = Join-Path $env:GITHUB_WORKSPACE 'ci-python.cmd'
+          @(
+            '@echo off',
+            'set PYTHONDONTWRITEBYTECODE=1',
+            "set TEMP=$tmp",
+            "set TMP=$tmp",
+            "cd /d `"$env:GITHUB_WORKSPACE`"",
+            "`"$python`" -m pytest plugins/atlas-sidecar-chrome/tests scripts -q -p no:cacheprovider > `"$log`" 2>&1",
+            'exit /b %ERRORLEVEL%'
+          ) | Set-Content -Path $script -Encoding ascii
+          $credential = New-Object System.Management.Automation.PSCredential('sidecarci', $secure)
+          $process = Start-Process -FilePath cmd.exe -ArgumentList '/c', "`"$script`"" -Credential $credential -LoadUserProfile -WorkingDirectory $env:GITHUB_WORKSPACE -Wait -PassThru -WindowStyle Hidden
+          Get-Content $log
+          if ($process.ExitCode -ne 0) { throw "pytest exited $($process.ExitCode)" }
+      - name: Extension tests
+        run: node --test extension/test/
+      - name: Side panel tests
+        shell: bash
+        run: node --test extension/sidepanel/test/*.test.mjs
+      - name: Vendored Omnia CSS matches its pins
+        run: node extension/sidepanel/verify-vendor.mjs
+
+  release-binding:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Extension zip and plugin tree of this commit match a recorded test receipt
+        run: python scripts/release_manifest.py --require-receipts --out "$RUNNER_TEMP/MANIFEST.json"

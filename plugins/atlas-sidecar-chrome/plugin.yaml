@@ -1,0 +1,99 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Atlas Omnia
+name: atlas-sidecar-chrome
+version: 0.4.5
+description: "Sidecar for Chrome by Atlas Omnia: 47 native Chrome tools (incl. chrome_ready for cron jobs and draft-only chrome_mail_* tools for Outlook on the web that manage their own mail tab) with extension-local approvals, per-site lanes and a paired loopback chat broker. Requires the companion Chrome extension; page JavaScript evaluation is not available in v1."
+author: Atlas Omnia
+license: Apache-2.0
+platforms: [macos, windows]
+kind: standalone
+manifest_version: 2
+api_version: 1
+# Verified against released tags: conversation_id for tools/pre_tool_call first ships in
+# v0.23.1 (Hermes 660eb55fc82); all other used contracts exist there. See docs/testing.md.
+requires_hermes: ">=0.23.1"
+capabilities: []
+provides_tools:
+  - chrome_tabs_list
+  - chrome_tabs_query
+  - chrome_tabs_activate
+  - chrome_tabs_create
+  - chrome_tabs_close
+  - chrome_tabs_reload
+  - chrome_windows_list
+  - chrome_windows_focus
+  - chrome_navigate
+  - chrome_screenshot
+  - chrome_dom_snapshot
+  - chrome_accessibility_snapshot
+  - chrome_find_element
+  - chrome_click
+  - chrome_click_by_text
+  - chrome_click_at
+  - chrome_type
+  - chrome_type_into_field
+  - chrome_keypress
+  - chrome_wait_for_selector
+  - chrome_selection_get
+  - chrome_selection_set
+  - chrome_clipboard_read_text
+  - chrome_clipboard_write_text
+  - chrome_clipboard_paste_text
+  - chrome_upload_file
+  - chrome_downloads_list
+  - chrome_downloads_wait
+  - chrome_downloads_cancel
+  - chrome_downloads_open
+  - chrome_visual_cursor_move
+  - chrome_visual_highlight_element
+  - chrome_visual_highlight_rect
+  - chrome_visual_clear
+  - chrome_frames_list
+  - chrome_ready
+  - chrome_mail_open_tab
+  - chrome_mail_close_tab
+  - chrome_mail_ready
+  - chrome_mail_list
+  - chrome_mail_search
+  - chrome_mail_open
+  - chrome_mail_draft_new
+  - chrome_mail_draft_reply
+  - chrome_mail_draft_update
+  - chrome_mail_draft_save
+  - chrome_mail_draft_attach
+  - chrome_mail_draft_readback
+provides_hooks: [pre_tool_call, pre_llm_call]
+config_schema:
+  broker_port:
+    type: int
+    default: 8670
+    description: "Loopback broker port. Set the same port in Chrome Sidecar Settings. Starts only inside the Hermes gateway; one broker serves every profile there (the first profile to load picks the port)."
+  chrome_target:
+    type: str
+    default: ""
+    description: "Label of the paired Chrome this profile's tools use. Empty: the only Chrome linked to this profile."
+  extra_extension_ids:
+    type: list
+    default: []
+    description: "Chrome extension ids (32 letters a-p) allowed to pair besides the shipped Sidecar extension, e.g. an unpacked development build. Leave empty unless you load your own build."
+  connect_wait_seconds:
+    type: int
+    default: 45
+    description: "How long an unattended (cron or script) call waits for Chrome to connect or wake up, and for a restarting gateway, before it fails (0-60 seconds; attended chats wait at most 10). Bounded by the command deadline."
+  toolset:
+    type: str
+    default: "full"
+    description: "Which Sidecar tools this profile gets: full (every tool) or mail (chrome_ready, chrome_mail_* and chrome_screenshot only, for a small local model on a mail lane; the mail tools open and close their own tab). Restart the Hermes gateway after changing it."
+  api_server_port:
+    type: int
+    default: 8642
+    description: "Loopback Hermes API server port used for panel chat."
+  upload_dirs:
+    type: list
+    default: []
+    description: "Absolute folders this profile may upload files from with chrome_upload_file filePath or chrome_mail_draft_attach (PDF only for mail; images: PNG, JPEG, WebP, GIF; video: MP4, MOV; at most 10 MiB; no symbolic links). Empty: uploads by path are refused. Restart the Hermes gateway after changing it."
+  api_server_key:
+    type: secret
+    env: API_SERVER_KEY
+    required: false
+    description: "Hermes API server key, read through Hermes's secret store. Never sent to Chrome or logged."

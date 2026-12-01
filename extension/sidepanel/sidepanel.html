@@ -1,0 +1,119 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0; Copyright 2026 Atlas Omnia -->
+<html lang="en" data-palette="teal" data-scheme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src http://127.0.0.1:*; object-src 'none'; base-uri 'none'">
+  <title>Sidecar for Chrome</title>
+  <link rel="stylesheet" href="omnia-tokens.css">
+  <link rel="stylesheet" href="omnia-pane.css">
+  <link rel="stylesheet" href="taskpane.css">
+  <link rel="stylesheet" href="local-control.css">
+  <link rel="stylesheet" href="sidepanel.css">
+  <script defer src="approval-commands.js"></script>
+  <script defer src="calm-view.js"></script>
+  <script defer src="local-control-ui.js"></script>
+  <script defer src="agent-access-ui.js"></script>
+  <script type="module" src="sidepanel.js"></script>
+</head>
+<body>
+<div id="panel" class="app-shell">
+  <header class="topbar">
+    <div class="header-main">
+      <span class="sidecar-mark" aria-hidden="true">S</span>
+      <div class="brand"><h1>Sidecar for Chrome</h1><p class="byline">by Atlas Omnia</p></div>
+      <button id="settingsButton" class="icon-button" type="button" aria-label="Settings" title="Settings" aria-controls="settingsPanel" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m9.5 4 .7-2h3.6l.7 2 2 .9 2.1-.4 1.8 3.1-1.4 1.6.2 2.3 1.4 1.6-1.8 3.1-2.1-.4-2 .9-.7 2h-3.6l-.7-2-2-.9-2.1.4-1.8-3.1L5 13.5l-.2-2.3-1.4-1.6 1.8-3.1 2.1.4z"/><circle cx="12" cy="11" r="3"/></svg></button>
+    </div>
+    <div class="header-status">
+      <button id="connectionButton" class="connection" type="button" title="Refresh connection"><span id="statusDot" class="dot" aria-hidden="true"></span><span id="statusText">Not paired</span></button>
+      <button id="themeToggle" class="theme-toggle" type="button" aria-label="Switch to Light theme">Dark</button>
+      <div id="localControl" class="local-safety" aria-label="Local browser safety">
+        <button id="localSafetyToggle" class="ib local-safety-toggle" type="button" aria-label="Agent approvals: loading" title="Agent approvals" aria-haspopup="dialog" aria-expanded="false" aria-controls="localSafetyPopover"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m12 3 7 3v5c0 5-4 8-7 10-3-2-7-5-7-10V6z"/><path d="m8 12 3 3 5-6"/></svg><span id="localModeLabel">Risky</span></button>
+        <div id="localSafetyPopover" class="local-safety-popover" role="dialog" aria-modal="false" aria-labelledby="localControlTitle" tabindex="-1" hidden>
+          <div class="local-safety-popover-head"><h2 id="localControlTitle">Browser safety</h2><span id="localSafetyState" class="local-safety-state">Loading</span></div>
+          <fieldset class="local-approvals"><legend>Agent approvals</legend>
+            <label><input type="radio" name="localAgentApprovals" value="everything" disabled><span>Ask all<small>Ask before every action that required approval.</small></span></label>
+            <label><input type="radio" name="localAgentApprovals" value="risky" checked disabled><span>Risky<small>Routine actions run; sensitive actions ask.</small></span></label>
+            <label><input type="radio" name="localAgentApprovals" value="yolo" disabled><span>YOLO<small>Never ask for approval. Pause still blocks tools.</small></span></label>
+          </fieldset>
+          <button id="localControlPause" class="local-pause" type="button" disabled>Pause agent control</button>
+          <details id="localDecisionDetails" class="local-decision-details"><summary>Decision log <span>(last 200)</span></summary><pre id="localControlLog" tabindex="0" aria-label="Local decision log">Loading…</pre></details>
+        </div>
+      </div>
+    </div>
+  </header>
+  <div id="localControlStatus" class="local-control-strip" role="status" aria-live="polite" hidden></div>
+  <div id="brokerTrust" class="trust-alert" role="alert" hidden>
+    <h2 id="brokerTrustTitle">This isn't your Hermes broker</h2>
+    <p id="brokerTrustText">Something on the broker port could not prove it is the Hermes this browser paired with. Sidecar stopped talking to it. Check the broker port and that the Hermes gateway is running, then check again.</p>
+    <button id="brokerTrustRetry" class="secondary-button" type="button">Check again</button>
+  </div>
+  <div id="linkRequests" class="link-requests" role="region" aria-label="Hermes profile link requests" aria-live="polite" hidden></div>
+  <section id="pairPanel" class="pair-page" aria-labelledby="pairTitle">
+    <div class="pair-intro"><span class="sidecar-mark large" aria-hidden="true">S</span><h2 id="pairTitle">Your agent, beside your tabs.</h2><p>Connect Sidecar to Hermes on this computer.</p></div>
+    <form id="pairForm">
+      <p id="pairNotice" class="pair-notice" role="status" hidden></p>
+      <p id="pairHint">In Hermes, run <code>/sidecar-chrome pair</code>, then enter the 12-character one-time code (<code>XXXX-XXXX-XXXX</code>). Codes expire after 10 minutes.</p>
+      <label for="pairCode">Pairing code (required)</label>
+      <input id="pairCode" placeholder="XXXX-XXXX-XXXX" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" maxlength="24" required aria-describedby="pairNotice pairHint pairError">
+      <label for="pairLabel">Name this browser</label>
+      <input id="pairLabel" placeholder="Chrome" autocomplete="off" spellcheck="false" maxlength="40" aria-describedby="pairLabelHint">
+      <p id="pairLabelHint" class="field-hint">Hermes profiles pick this Chrome by name, e.g. <code>/sidecar-chrome link Work</code>. Optional: empty uses the name from <code>/sidecar-chrome pair &lt;name&gt;</code>, else “Chrome”.</p>
+      <details class="advanced"><summary>Advanced</summary><label for="pairPort">Broker port</label><input id="pairPort" type="number" min="1" max="65535" value="8670" required><p>Loopback only · 127.0.0.1</p></details>
+      <p id="pairProgress" class="pair-progress" role="status" aria-live="polite" hidden></p>
+      <p id="pairError" class="error" role="status"></p>
+      <button id="pairButton" class="primary-button" type="submit">Pair with Hermes</button>
+    </form>
+    <p class="privacy-note">Chat goes through your local Hermes gateway. Hermes may send it to your configured model provider.</p>
+  </section>
+  <section id="agentPanel" class="agent-panel" hidden>
+    <div class="bridge-strip"><div class="bridge-copy"><span id="profileLabel" class="bridge-status">Local Hermes</span><span class="bridge-session-id">Your browser. Your approvals.</span></div><button id="newChat" class="bridge-copy-button" type="button">New chat</button></div>
+    <main id="chatViewport" class="chat-viewport" aria-label="Conversation">
+      <div id="emptyState" class="empty"><span class="sidecar-mark large" aria-hidden="true">S</span><h2>What are we working on?</h2><p>Ask about this page, or give your agent a task.</p><div class="prompts"><button type="button" data-prompt="Summarize this page">Summarize this page <span aria-hidden="true">↗</span></button><button type="button" data-prompt="Explain this in simple terms">Explain it simply <span aria-hidden="true">↗</span></button></div></div>
+      <div id="messageHistory" class="messages" role="log" aria-label="Messages" aria-live="polite" aria-relevant="additions text"></div>
+      <div id="localControlRequests" class="local-control-requests" role="region" aria-label="Pending local approvals" aria-live="polite" aria-relevant="additions text"></div>
+    </main>
+    <footer class="composer">
+      <p id="chatStatus" class="mini-status" role="status">Ready</p>
+      <form id="chatForm" class="composer-box">
+        <button id="tabChip" class="tab-chip" type="button" aria-pressed="false" aria-label="Use this tab"><span id="tabChipAction">＋ Use this tab</span><span id="tabChipTitle">No active tab</span><span id="tabChipOrigin"></span></button>
+        <label class="visually-hidden" for="chatInput">Message your agent</label>
+        <textarea id="chatInput" rows="3" maxlength="8000" placeholder="Ask Hermes to work in Chrome…" aria-describedby="composerKeys"></textarea>
+        <div class="composer-actions"><span id="composerKeys">Enter sends · Shift+Enter for a new line</span><button id="chatStopBtn" class="secondary-button" type="button" disabled>Stop</button><button id="chatSendBtn" class="primary-button" type="submit">Send</button></div>
+      </form>
+    </footer>
+  </section>
+  <section id="settingsPanel" class="settings-page" aria-labelledby="settingsTitle" hidden>
+    <div class="phdr"><button id="backButton" class="icon-button" type="button" aria-label="Back">←</button><h2 id="settingsTitle">Settings</h2></div>
+    <div class="settings-body">
+      <fieldset id="agentApprovals"><legend>Agent approvals</legend>
+        <label><input type="radio" name="agentApprovals" value="everything" disabled><span>Ask for everything<small>Ask before every action that required approval.</small></span></label>
+        <label><input type="radio" name="agentApprovals" value="risky" checked disabled><span>Ask for risky actions (default)<small>Routine actions run; sensitive, file, clipboard and cross-site actions ask.</small></span></label>
+        <label><input type="radio" name="agentApprovals" value="yolo" disabled><span>YOLO<small>Never ask for approval. Pause still blocks every agent tool.</small></span></label>
+      </fieldset>
+      <section id="agentAccess" class="settings-section" aria-labelledby="agentAccessTitle">
+        <h3 id="agentAccessTitle">Hermes profiles and cron jobs</h3>
+        <p class="note">This browser: <strong id="pairingLabelText">Chrome</strong></p>
+        <fieldset id="agentTabs" class="settings-group"><legend>Agent tabs</legend>
+          <label><input type="radio" name="agentTabs" value="window" checked disabled><span>Separate window per Hermes profile (default)<small>Each profile has its own unfocused window, reused across runs.</small></span></label>
+          <label><input type="radio" name="agentTabs" value="group" disabled><span>Tab group in my current window (opt-in)<small>Shares visibility with your tabs and other groups. Unattended runs cannot switch inactive tabs here.</small></span></label>
+        </fieldset>
+        <h4 id="linkedProfilesTitle" class="settings-subtitle">Linked Hermes profiles</h4>
+        <p class="note">Another profile asks with <code>/sidecar-chrome link &lt;name&gt;</code>; you allow it here. Cron jobs only use their own agent tabs unless you allow “May use my tabs”.</p>
+        <ul id="linkedProfiles" class="profile-list" aria-labelledby="linkedProfilesTitle"></ul>
+        <p id="noLinkedProfiles" class="note empty-note">No linked profiles yet.</p>
+        <p class="note always-ask"><strong>Always asks, even on granted sites:</strong> password, payment and one-time-code fields, clipboard read, file upload, opening downloads, page scripts and non-web links. Unattended cron jobs fail instead of waiting. Pause still blocks everything.</p>
+        <p id="accessStatus" class="mini-status" role="status" aria-live="polite"></p>
+      </section>
+      <form id="portForm"><label for="brokerPort">Broker port</label><div class="port-row"><input id="brokerPort" type="number" min="1" max="65535" value="8670" required><button id="savePort" class="secondary-button" type="submit">Save port</button></div><p class="note">127.0.0.1 only. Sidecar saves a new port only after the broker there proves it is your paired Hermes.</p></form>
+      <p id="settingsStatus" class="mini-status" role="status"></p>
+      <button id="unpairButton" class="secondary-button danger" type="button">Unpair this browser</button>
+      <p class="privacy-note">Unpair removes this browser’s pairing key. Revoke access in Hermes with <code>/sidecar-chrome unpair</code>.</p>
+      <p class="privacy-note">Sidecar for Chrome · by Atlas Omnia</p>
+    </div>
+  </section>
+</div>
+</body>
+</html>

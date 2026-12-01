@@ -1,0 +1,687 @@
+{
+  "schema": 1,
+  "_doc": "Live and platform test receipts and the exact hashes each one recorded for what it tested. Read by scripts/release_manifest.py, which reports for a commit which receipts tested its exact extension zip and plugin files. Receipts themselves (logs, screenshots, results) are kept outside the repository; only their ids, scope and recorded hashes are here. A hash written as 'aaaaaaaa…bbbbb' is abbreviated in the receipt and matches on its first and last digits only. pluginFileSha256Prefixes are leading hex digits of SHA-256 for single plugin files, as the receipt printed them. New receipts should record extensionZipSha256 and pluginTreeSha256 exactly as release/MANIFEST.json gives them. receiptSha256 is the SHA-256 of the receipt document (RECEIPT.md) as the run left it.",
+  "receipts": [
+    {
+      "id": "macos-0.2.4-r29-index-text",
+      "date": "2026-11-28",
+      "platform": "macOS arm64, Chrome for Testing 156 headed, disposable profile, extension loaded unpacked from the packaged zip, genuine side panel over raw CDP; isolated multiplexed test Hermes gateway (plugin 0.2.3)",
+      "result": "PASS 18/18: X-like profile fixture (kept-alive hidden timeline first, pinned post first, router pushState links, post text split across spans with mention and emoji alt, large inline stylesheet) - find_element selector+index returns the 8 visible status links in order, past the end target_not_found; click and clickByText (selector+index, role/text) on router links ok with navigated/url and one click each; an ordinary link reports navigation started; find_element text finds the post text element, exact/hidden-only/clickByText phrase stay target_not_found; dom snapshot lists the visible post links before the truncated html; 'Pay now' (selector+index and text) and a link to an ungranted origin need approval with no effect. Base 0.2.3/0.2.2 control: 9/18, failing exactly the new rows (target_changed after a delivered click). Failing-first: 12/14 extension and 4/4 plugin tests fail on base",
+      "scope": "Selector index, click reported as delivered when it navigates in place, action_delivered after a delivered click, visible-text fallback in find_element, links in dom snapshot, tool descriptions. Script client through the Hermes CLI (caller cron, client script, args on stdin), loopback fixtures. No model, Hermes cron scheduler, branded Chrome, Windows or real x.com. Receipt: Sidecar-Chrome-Evidence/r29-index-text/RECEIPT.md.",
+      "tested": {
+        "commit": "2785f65dad9fc8ee77816251fcfa4fb97eee88b7",
+        "gitTree": "37820bd515c1a0a1e2a0fd580f86f2f7a8352459",
+        "source": "git archive of the code commit; zip packaged from that snapshot. Final commit differs by this receipt registration only.",
+        "snapshotTarSha256": "1c8a22f53af644a1ad8f63e1bbab57db0c61cce9aa1cef17cda916e156ab0ba2",
+        "pluginTreeSha256": "ae05239e1f454a59a0d65eca0d14899be3c39424464562eccad95a000066fc88",
+        "extensionZipSha256": "013861bebd8bb957ae1d5fc1f7cac9ef2860b5570eb66925fb6d571bfe902c28",
+        "receiptSha256": "0a4c7ac74458cbf48eb5e65996d5d990799836c367efa2a60130d7167f742ed9"
+      }
+    },
+    {
+      "id": "macos-0.2.3-r28-click-links",
+      "date": "2026-11-28",
+      "platform": "macOS arm64, Chrome for Testing 156 headed, disposable profile, extension loaded unpacked from the packaged zip, genuine side panel over raw CDP; isolated multiplexed test Hermes gateway (plugin 0.2.2)",
+      "result": "PASS 13/13: X-like fixture (kept-alive hidden timeline copy, as probed read-only on the live page) - click on the hidden-only selector target_not_usable, clickByText with no visible match target_not_found (was needs_approval), stale nodeId target_not_found; click and clickByText on the visible timestamp link ok and navigated; find_element returns href and navigate opens it; 'Pay now' on a card form needs_approval for click and clickByText with no click. Base 0.2.2/0.2.1 failing-first: 7/11 extension and 3/3 plugin tests fail",
+      "scope": "Click refusal codes (target_not_usable / target_not_found), not-found before approval on granted documents, link href in element results, tool descriptions. Script client through the Hermes CLI (caller cron, client script, args on stdin), loopback fixtures. No model, Hermes cron scheduler, branded Chrome, Windows or real x.com (one read-only probe only). Receipt: Sidecar-Chrome-Evidence/r28-click-links/RECEIPT.md.",
+      "tested": {
+        "commit": "8c5d12641ae6f68d9a020b56a32024d3a61a2a06",
+        "gitTree": "8c0a7b538a00c1e2ee07cbc6c7be155973fe4599",
+        "source": "git archive of the code commit; zip packaged from that snapshot. Final commit differs by this receipt registration only.",
+        "snapshotTarSha256": "b6e8769061024beac4756b63ca825afaf45dcaec9110d9adabd5495e60e18e9b",
+        "pluginTreeSha256": "4be341ca12b6e2ced7587592c240b4f1e25df93eac7124ba921c34fcda0bee7e",
+        "extensionZipSha256": "4124814a1097b60a3b88ecbf43bf8c0b34babd723c544bbb9bc9cba7b0f4f894",
+        "receiptSha256": "00c29489a27c022ead08332584644c420ae8d45e44873ab549f7ae5a523e2ad5"
+      }
+    },
+    {
+      "id": "macos-0.2.2-r27-review-fixes",
+      "date": "2026-11-27",
+      "platform": "macOS arm64, Chrome for Testing 156 headed, disposable profile, extension loaded unpacked from the packaged zip, genuine side panel over raw CDP; isolated multiplexed test Hermes gateway (plugin 0.2.1)",
+      "result": "PASS 19/19: X reply with a link card Reply click ok (R26 kept); Stripe-host card frame 'Pay now', 'Pay with card', 'Save card' and 'Card details' fieldset submits needs_approval with no click; ordinary form submit ok; upload_dirs with the home folder ignored (file under home refused outside_upload_dirs); panel and doctor show the same folder set code; a changed folder set turned 'Unattended uploads' off and the upload asked until re-approved. Base 0.2.1/0.2.0 failing-first: 16/19 extension and 9/10 plugin tests fail",
+      "scope": "Fixes for the 0.2.1 security review (F1 page sensitivity, F2 upload folder set, F3, F6-F8). Script client through the Hermes CLI (caller cron, client script, args on stdin), loopback fixtures; js.stripe.com resolver-mapped to a loopback HTTPS server. No model, Hermes cron scheduler, branded Chrome, Windows, real checkout site or real x.com. Receipt: Sidecar-Chrome-Evidence/r27-review-fixes/RECEIPT.md.",
+      "tested": {
+        "commit": "6344b955c8cdb4c502bd88def8b1aa725945de6a",
+        "gitTree": "c051a0405454b415e8a279cd19194db9589f5281",
+        "source": "git archive of the code commit; zip packaged from that snapshot. Final commit differs by this receipt registration only.",
+        "snapshotTarSha256": "12ab1a07b9623275c2115f10f7c75a7cf2239238df2bf54c0f8335c280155ad0",
+        "pluginTreeSha256": "5769011d25bacec49c7f61f09b32fd7b76fcb2f48919381284a7ea96964f43b4",
+        "extensionZipSha256": "3b7108fa2f9786d5060fe443cfcba2420df50a0a73837fbb10f4ab98a54a778a",
+        "receiptSha256": "d6c2f28d6ffc1996b0d9b7ef367d819c31c9c026991d4310cf3dc93baca51183"
+      }
+    },
+    {
+      "id": "macos-0.2.1-r26-x-reply-card",
+      "date": "2026-11-27",
+      "platform": "macOS arm64, Chrome for Testing 156 headless, isolated scratch profile, extension loaded unpacked from the packaged zip",
+      "result": "PASS 5/5: same X reply-compose rows as the 0.1.4 receipt on the 0.2.1 build (cron Reply click by nodeId and by role/name ok; visible password and cc-number fields still needs_approval with no click). Base 0.2.0 zip: 3/5",
+      "scope": "Forward-port of hotfix 0.1.4. Direct production-worker dispatch (caller cron, initialize skipped, no broker/gateway/script client/model/pairing); loopback fixture mirroring X's reply composer. No real x.com click, branded Chrome, Hermes cron job or Windows. Receipt: Sidecar-Chrome-Evidence/r26-x-reply/main-0.2.1/RECEIPT.md.",
+      "tested": {
+        "commit": "44f7223ce7dd47da56d3aabe5ce16fe855e25b61",
+        "gitTree": "cfd369327fc8494b8194adc91850726ea92aaa2e",
+        "source": "git archive of the code commit; zip packaged from that snapshot. Final commit differs by this receipt registration only.",
+        "snapshotTarSha256": "066b185b21931680e9393d52ff88e9781e5a706205388e8688759e13f11414b6",
+        "pluginTreeSha256": "19a6d2ff82232a210118c09c92bd9633d16d7fb9c933363be618557da89d106d",
+        "extensionZipSha256": "cc8b044778bd314031d11370568fd6abe3f5030bfa22b275dd86b085bd922f57",
+        "receiptSha256": "52313a5204e419af96cc31cbfef21e6f057209c3d44a282b89f921fd0797abb1"
+      }
+    },
+    {
+      "id": "macos-0.1.4-r26-x-reply-card",
+      "date": "2026-11-27",
+      "platform": "macOS arm64, Chrome for Testing 156 headless, isolated scratch profile, extension loaded unpacked from the packaged zip",
+      "result": "PASS 5/5: X reply-compose fixture (form with link card and 'Remove card preview' button, aria-hidden background search/file inputs): find role button name Reply; cron chrome.click by nodeId and by role/name ok and clicked; visible password field and cc-number field still needs_approval with no click. Base 0.1.3 zip: 3/5 (both Reply clicks needs_approval)",
+      "scope": "Direct production-worker dispatch (caller cron, initialize skipped, no broker/gateway/model/pairing); loopback fixture mirroring X's reply composer; cause confirmed by one read-only attribute dump of the real page. No real x.com click, branded Chrome, Hermes cron job or Windows. Receipt: Sidecar-Chrome-Evidence/r26-x-reply/RECEIPT.md.",
+      "tested": {
+        "commit": "a48ba37dd38fd3704fdd9caff41da84784c2f6fb",
+        "gitTree": "271cd1d48421916a950e881900bde51a45742108",
+        "source": "git archive of the code commit; zip packaged from that snapshot. Final commit differs by this receipt registration only.",
+        "snapshotTarSha256": "d3fa46c3eb71bc0a0de328505988763bc4a80f9e9367a74d9292b5dc7468b070",
+        "pluginTreeSha256": "db5ab1879c7f94bee2418591817b17b7b837598836fe753f6a4f885ce3595663",
+        "extensionZipSha256": "3f19b157d576fba77b6726f163c60757b3b3d1c6fd783d961f9676712b562e92",
+        "receiptSha256": "9dbf87c4c5ca409013cbc4760cf5d3ac3ad08a8cc0266199f316225c2e75ca75"
+      }
+    },
+    {
+      "id": "macos-0.2.0-r25-scripts-uploads",
+      "date": "2026-11-27",
+      "platform": "macOS arm64, Chrome for Testing 156 headed, genuine side panel over raw CDP, extension loaded unpacked from the packaged zip; isolated multiplexed test Hermes gateway with its real in-process cron scheduler",
+      "result": "PASS 26/26: three real no_agent cron script jobs drove Chrome through the plugin script client (caller cron, client script): scripts switch off -> scripts_disabled with no tab created; switch on -> list, create on granted fixture, read, type; upload of an approved-folder PNG into a hidden input[type=file] without a card once 'Unattended uploads on granted sites' was on (preview showed name/size; submit delivered the exact bytes; decision log has name and size). Negatives: upload switch off needs_approval; outside folder, symlink and '..' file_not_allowed; ungranted origin needs_approval; user tab outside_workspace; scripts off again scripts_disabled. 'Add photo/video' click opened no file chooser. hermes -p social sidecar-chrome call works.",
+      "scope": "One isolated macOS run with a model-free scheduler path and a local Meta Business Suite-style fixture. No branded Chrome, Windows, real meta.com site or agent-backed cron upload through the gateway. Receipt: Sidecar-Chrome-Evidence/r25-scripts-uploads/RECEIPT.md.",
+      "tested": {
+        "commit": "787722f672032efb94df56cdac2d5a8ad5b86273",
+        "gitTree": "a0d39f940442812de9890adbe499adfec2ae93e2",
+        "source": "git archive of the code commit; zip packaged from that snapshot. Final commit differs by this receipt registration only.",
+        "snapshotTarSha256": "ba52ea6fc6e6611a2170e31808bac7de146c9ec3c60e93ebc14c2590b742397c",
+        "pluginTreeSha256": "19a6d2ff82232a210118c09c92bd9633d16d7fb9c933363be618557da89d106d",
+        "extensionZipSha256": "129e2788f4ec8c32b2fe443efb10cc54ba4da2674b645653e25ef54fec693cea",
+        "receiptSha256": "02338b18661e8786b52cac317f68cca951be4623c39416564c284a9462157802"
+      }
+    },
+    {
+      "id": "macos-0.1.3-r24-x-compose",
+      "date": "2026-11-27",
+      "platform": "macOS arm64, Chrome for Testing 156 headless, isolated scratch profile, extension loaded unpacked from the packaged zip",
+      "result": "PASS 8/8: X compose-modal fixture (pointer-events:none layers with auto re-enable, aria-hidden timeline duplicates): find textbox \"What's happening?\" and button Post resolve to the dialog; typeIntoField ok with read-back; click by nodeId and by role/name hits only the dialog button; aria-hidden and inherited pointer-events:none targets still refused. Base d44a0e1: 1/8",
+      "scope": "Direct production-worker dispatch (caller cron, initialize skipped, no broker/gateway/model/pairing); loopback fixture replicating X's compose modal. No real x.com, branded Chrome, Hermes cron job or Windows. Receipt: Sidecar-Chrome-Evidence/r24-x-compose/RECEIPT.md.",
+      "tested": {
+        "commit": "c39040e639dda73b350711df8ca5ee707ebabdbc",
+        "gitTree": "21b6f36ace85bb475e47fbc9eb1fc8a8e4de9dd2",
+        "source": "git archive of the code commit; zip packaged from that snapshot. Final commit differs by this receipt registration only.",
+        "snapshotTarSha256": "7e96fecdaf2b1db9ec3fdd3ffd1e27deb9477fe589002c12266a7197aea6821c",
+        "pluginTreeSha256": "db5ab1879c7f94bee2418591817b17b7b837598836fe753f6a4f885ce3595663",
+        "extensionZipSha256": "a88e394d55d503b358702161478a219af2f0843f722e055ca3cf518bf89bcbed",
+        "receiptSha256": "bd9eaf171e1ca0c97631b7f8300334b107cd4657649b4bc17ae0a66f017c748a"
+      }
+    },
+    {
+      "id": "macos-0.1.2-r23-richtext",
+      "date": "2026-11-27",
+      "platform": "macOS arm64, Chrome for Testing 156 headless, isolated scratch profile, extension loaded unpacked from the packaged zip",
+      "result": "PASS 13/13: typeIntoField/type into real Draft.js (React 18), X-like placeholder-named wrapper, Lexical rich/plain, plain contenteditable, nested wrapper, prosemirror.net and playground.lexical.dev demos (read back, nothing submitted); refusals for ambiguous wrapper and sensitive editors. Base b170c38: 2/13",
+      "scope": "Direct production-worker dispatch (caller cron, initialize skipped, no broker/gateway/model/pairing); loopback fixtures with real editor libraries plus two public demo pages. No x.com composer (logged out), Reddit, Facebook, branded Chrome, Hermes cron job or Windows. Receipt: Sidecar-Chrome-Evidence/r23-richtext/RECEIPT.md.",
+      "tested": {
+        "commit": "4f66597c081f97d43e89a10ace29212d5a510d80",
+        "gitTree": "ab5f3a4641fb1e7494f996d539d0a267a40cc2f9",
+        "source": "git archive of the code commit; zip packaged from that snapshot. Final commit differs by this receipt registration only.",
+        "snapshotTarSha256": "0ce6514d67a2b0c7bb5f4541a860aba885264866424a17676141660b50f16c6a",
+        "pluginTreeSha256": "db5ab1879c7f94bee2418591817b17b7b837598836fe753f6a4f885ce3595663",
+        "extensionZipSha256": "412cc95e1c510fa9520fb83938e9ea1a6090f7ae977fbebc7b9814e476d59ba9",
+        "receiptSha256": "b61059c338b49586b89c55e6f022b747fb39c6d960d5b8f4b81fb0f818d31160"
+      }
+    },
+    {
+      "id": "macos-0.1.1-r22-nav-provenance",
+      "date": "2026-11-27",
+      "platform": "macOS arm64, Chrome for Testing 156 headless, isolated scratch profile, extension loaded unpacked from the packaged zip",
+      "result": "PASS 16/16: cron create x.com, read while loading, navigate reddit (shadow-tree iframe present), reads, navigate back, accessibility snapshot, tabs_list in two sessions; controls refuse user tab, ungranted origin and user-touched agent tab. Base 4197a8e: 12/16",
+      "scope": "Direct production-worker dispatch (caller cron, initialize skipped, no broker/gateway/model/pairing); real x.com and www.reddit.com. No branded Chrome, Hermes cron job, Windows or in-place reload result. Receipt: Sidecar-Chrome-Evidence/r22-nav-provenance/fix-0.1.1-live/RECEIPT.md.",
+      "tested": {
+        "commit": "b16093a48fefba71a1e6f1016a9c26551b025982",
+        "gitTree": "644b4dcb20581f7becae83d59fdc9ad64a7b12d5",
+        "source": "git archive of the code commit; zip packaged from that snapshot. Final commit differs by this receipt registration only.",
+        "snapshotTarSha256": "d409a90f7f585933c845479f28cd30153c5f2bcf143ee59131b390839a5d7d48",
+        "pluginTreeSha256": "2e678db73901232a77b5a7f0f61cfc42743f912e379a9b5d23b389c37fb714ac",
+        "extensionZipSha256": "93a7aca82507553ff7c9a57ef3bd7daabbf5df136e73eb3fd6658a9708041c80",
+        "receiptSha256": "9e4356eedfdb63f29eca1f741bdac573757b6d88d078ef12b35c562985b76b94"
+      }
+    },
+    {
+      "id": "macos-0.1.1-broker-host",
+      "date": "2026-11-26",
+      "platform": "macOS arm64, Hermes 0.23.4, isolated dashboard and multiplex messaging gateway",
+      "result": "PASS: dashboard-first no broker bind; messaging gateway owns broker; named-profile CLI registry tool uses per-profile command-key remote path and returns not_connected; cleanup and live-state sentinels pass",
+      "scope": "Provider-free broker-host ownership and CLI routing only. Dashboard 64311, broker 64310, gateway API 64312. No browser pairing/model/Windows live acceptance or installed-plugin rollout. Receipt: Sidecar-Chrome-Evidence/r21-broker-host/RECEIPT.md.",
+      "tested": {
+        "commit": "5206598bb4ee87c61ff5341f35dc6ced0cf6e569",
+        "gitTree": "1ee491a47529feb5398b391ee7d1082e615af0a3",
+        "source": "Frozen local snapshot commit object and git archive before receipt registration; plugin installed from that exact archive into disposable root and brokercheck profile. Final code commit differs by receipt registration and dotted-id release-manifest support only.",
+        "pluginTreeSha256": "2e678db73901232a77b5a7f0f61cfc42743f912e379a9b5d23b389c37fb714ac",
+        "extensionZipSha256": "d7911d0a26752599e208431a63a484da0486b5fd13423e85c9ac0d169eed4521",
+        "receiptSha256": "e81457668ae8700cbd27ae9837974ec1fa93b1e4724e4c1257194af168e28fe4"
+      }
+    },
+    {
+      "id": "macos-r2-live",
+      "date": "2026-11-24",
+      "platform": "macOS (arm64), Chrome for Testing 156.0.8078.80 and 145.0.7632.6, Playwright 1.62.1, isolated Hermes gateway, fake model",
+      "result": "22 of 22 live checks on each version; shipped harness (protocol 3.1) 8 of 8 on each version; phase 1 suites passed",
+      "scope": "Security round 2 (protocol 3.1). Not covered live: Windows, branded Chrome, a real model provider, all 35 tools, browser restart and the controls listed under 'Not covered live' in the receipt.",
+      "tested": {
+        "baseCommit": "fa58a09af2956cb912509dcf2b12904764e32356",
+        "source": "base commit plus an uncommitted working tree (snapshot 2); only documentation changed after it",
+        "snapshotTreeSha256": "1d67d3709c5b80c4d4010cc57f6076ef9366a37c27bb824aa2f0fc57786a2775",
+        "extensionZipSha256": "ec35fc93…93bd0"
+      }
+    },
+    {
+      "id": "windows-r2-suites",
+      "date": "2026-11-24",
+      "platform": "Windows, NTFS, elevated and non-elevated tokens, Python 3.11 and 3.14, Node 22 and 26, isolated Hermes gateway, fake model; no Chrome",
+      "result": "Suites as shipped: 2 test-environment errors (fixed later); real-Windows ACL tests 7 of 7; protocol 3.1 broker probe 59 of 59; 3 defects found and patched (W-R2-1..3, landed in 22e623c)",
+      "scope": "Security round 2 snapshot. No Chrome, no side panel.",
+      "tested": {
+        "commit": "fa58a09af2956cb912509dcf2b12904764e32356",
+        "source": "git archive of the commit",
+        "snapshotTarSha256": "b44be6f43898cb3a1ef0fe89ff8909b4667579be45d50af0c415822e94d542f2",
+        "extensionZipSha256": "40b1aa87bae1dff878a0e08ab4ef199faf4335700c1d4d3efaf80a97e0ecc1e8"
+      }
+    },
+    {
+      "id": "windows-i3-gui",
+      "date": "2026-11-24",
+      "platform": "Windows, NTFS, elevated and non-elevated tokens, Python 3.11 and 3.14, Node 22, visible Chrome for Testing 156.0.8078.80 and 149.0.7827.55, Playwright 1.64.0, isolated Hermes gateway, fake model",
+      "result": "Plugin suite 240 OK in 4 runs with all 16 real-Windows and cross-implementation tests; read-only doctor against a real Hermes root created nothing; GUI 28 of 28 on 156 (shipped harness, protocol 3.1, 8 of 8) and 27 of 27 on 149",
+      "scope": "Security round 2 plus the per-user Windows state location (I3). Not covered: branded Chrome, a real model provider, all 35 tools, browser restart, migration of a real pre-I3 installation.",
+      "tested": {
+        "baseCommit": "22e623cd29aa176c78817b2189bab7dd9be6c796",
+        "source": "I3 working tree on the base commit; the receipt states that afterwards only README.md, docs/architecture.md and docs/testing.md changed",
+        "snapshotTarSha256": "11e427e0c1d2d9695aeb975991a09d444dcfa35133a2756f0cc4d53e6fde597d",
+        "extensionZipSha256": "ec35fc934cb827c20bc6980deb482cb9805892b775ca38129cbc8cc775193bd0",
+        "pluginFileSha256Prefixes": {
+          "plugins/atlas-sidecar-chrome/pairing.py": "407247e1f8d9153d",
+          "plugins/atlas-sidecar-chrome/location.py": "888f8cb317ff7be1",
+          "plugins/atlas-sidecar-chrome/doctor.py": "179439430f6fca38",
+          "plugins/atlas-sidecar-chrome/proto3.py": "bd7e058db4d23537",
+          "plugins/atlas-sidecar-chrome/broker.py": "482896976fd0e624",
+          "plugins/atlas-sidecar-chrome/hub.py": "ffda4fd0d74f0a91",
+          "plugins/atlas-sidecar-chrome/ws.py": "c4d3a329352509b7",
+          "plugins/atlas-sidecar-chrome/__init__.py": "559b9f25f2853fd6",
+          "plugins/atlas-sidecar-chrome/chat_bridge.py": "1270c665ac29dbb3",
+          "plugins/atlas-sidecar-chrome/aes_gcm.py": "772660ffee0c1d2a"
+        }
+      }
+    },
+    {
+      "id": "macos-r3-live",
+      "date": "2026-11-24",
+      "platform": "macOS (arm64), Chrome for Testing 156.0.8078.80 and 145.0.7632.6, Playwright 1.62.1, isolated Hermes gateway (two profiles), fake model",
+      "result": "PASSED: 32 of 32 live checks on each version (protocol 3.2 pairing in the genuine panel, impostor at pairing time, relay on another port, 429, E1, E2, cron through the real scheduler, Pause, encrypted chat with a tool call, busy vs impostor, replay after restart); shipped harness (protocol 3.2) 8 of 8 on each version; no product defect",
+      "scope": "Security round 3 release candidate. Not covered live: Windows, branded Chrome, a real model provider, all 35 tools, browser restart, the Windows root identity and folder names.",
+      "tested": {
+        "commit": "3cea18b3adc4304df5f39346c5e191258220fde3",
+        "source": "git archive of the commit (snapshot tar), extension loaded unpacked from the packaged zip, plugin installed with --ref at the commit (installed tree hash equal)",
+        "snapshotTarSha256": "82b24adee61a90625a308a0a0cb621ff8d93530e858e4789d6ac890523c826ab",
+        "extensionZipSha256": "9b38fe884aa307093b02de640d8f859c5eb8b130cafc43fb810fdcdb2dccaf46",
+        "pluginTreeSha256": "86425aa9c9304d182b9015621c864e99965c2389ada00d506ad457160accf474",
+        "receiptSha256": "8cafb97a2fb95af038b2dfd82f876bba54ab88cc9d10a4301892c1d329dc1601"
+      }
+    },
+    {
+      "id": "windows-r3-gui",
+      "date": "2026-11-25",
+      "platform": "Windows 11, NTFS, elevated and non-elevated tokens, Python 3.11 and 3.14, Node 22, visible Chrome for Testing 156.0.8078.80 and 149.0.7827.55, Playwright 1.64.0, isolated Hermes gateway (two profiles), fake model",
+      "result": "PASSED: GUI 32 of 32 on 156 (shipped harness, protocol 3.2, 8 of 8) and 31 of 31 on 149; real-Windows B1 old-state checks 11 of 11 in 4 runs; read-only doctor against a real Hermes root created nothing; suites as shipped had 2 test-only errors on Windows (W-R3-1), 279 OK in all 4 runs with a test-file-only patch; no product defect",
+      "scope": "Security round 3 release candidate. The suites ran on the commit plus a test-only patch to tests/test_state_location.py (landed in the round 4 commit); product code and the GUI build were the commit's. Not covered: branded Chrome, a real model provider, all 35 tools, browser restart.",
+      "tested": {
+        "commit": "3cea18b3adc4304df5f39346c5e191258220fde3",
+        "source": "git archive of the commit (snapshot tar), extension loaded from the packaged zip, plugin copied from the snapshot (zip and plugin tree hashes recomputed on Windows)",
+        "snapshotTarSha256": "82b24adee61a90625a308a0a0cb621ff8d93530e858e4789d6ac890523c826ab",
+        "extensionZipSha256": "9b38fe884aa307093b02de640d8f859c5eb8b130cafc43fb810fdcdb2dccaf46",
+        "pluginTreeSha256": "86425aa9c9304d182b9015621c864e99965c2389ada00d506ad457160accf474",
+        "receiptSha256": "fb0eb1a7bf05875c593a0ccab3a8a95f0855e72343de608722b7d24d39558183"
+      }
+    },
+    {
+      "id": "macos-r4-live",
+      "date": "2026-11-25",
+      "platform": "macOS (arm64), Chrome for Testing 156.0.8078.80 and 145.0.7632.6, Playwright 1.62.1, isolated Hermes gateway (two profiles), fake model",
+      "result": "PASSED: 40 of 40 live checks on each version (protocol 3.3 pairing in the genuine panel with the MAC and proof recomputed, a captured pairing request replayed after a gateway restart refused, label rewrites in transit refused, relay on another port, 429, cap eviction X1, topology recheck X2, background close X3, caller fail-closed X4, multi-tenant grant X5, cron, Pause, encrypted chat with a tool call); shipped harness (protocol 3.3, with its replay stage) 9 of 9 on each version; no product defect",
+      "scope": "Security round 4 plus the I4 integration (pending codes voided at broker start, panel pairing wording). Not covered live: Windows, branded Chrome, a real model provider, all 35 tools, browser restart, the Windows profile folders.",
+      "tested": {
+        "baseCommit": "b1dad2276c2a0fb80cedaa53abf1e436b677ff8e",
+        "source": "I4 working tree on the base commit, frozen as a scratch snapshot (git tree a26f32f836facf75dfcbf67c714493ffd22d4724); extension loaded unpacked from the packaged zip; plugin installed with --ref at the snapshot (installed tree hash equal)",
+        "snapshotTarSha256": "66b765d25e5e11505125217fffcc42a75345588e13866629a45361a8a943cffc",
+        "extensionZipSha256": "0d54e73db52bc831fe32a729ab81e0c6e81bb1d38c158b2649eadf229e46d92f",
+        "pluginTreeSha256": "fb2aa8d15085e811d433b3041f357b6a04cf654eb14b60267a217e30f373f280",
+        "receiptSha256": "b975e541349ba6b57cf7abc505ee8bc3fde64682e4780c3b67e6cdf5ee25a96f"
+      }
+    },
+    {
+      "id": "macos-r5-live",
+      "date": "2026-11-25",
+      "platform": "macOS arm64 27.2.1, Chrome for Testing 156.0.8078.80, 145.0.7632.6, Playwright 1.62.1, isolated three-profile Hermes gateway, fake model",
+      "result": "156.0.8078.80: 45/45 live checks, harness 9/9; 145.0.7632.6: 45/45 live checks, harness 9/9; two concurrent scheduler profiles each 10/10 steps, 20/20 interleaved commands per version, no focus/cross-profile refusal; capture-quota defect fixed and retested",
+      "scope": "R5 per-profile agent windows plus R4 browser/security regressions. Not covered: Windows R5, branded Chrome, real provider, every tool, browser restart, real legacy-user-state migration, exhaustive native activation-event tracing.",
+      "tested": {
+        "baseCommit": "07e097ec711d4705e5ba37501675db764e02b18b",
+        "gitTree": "4710b62f0de9011b0d7e075bb9db53c1f51dfae0",
+        "source": "Uncommitted R5 working tree frozen with a scratch index and git archive tree (no commits); extension from packaged zip, all three installed plugin trees equal manifest",
+        "snapshotTarSha256": "b7ec5309d0f45a87048fbad9212c099f81effa8cc37a57c0bcae6705515d7cd8",
+        "extensionZipSha256": "b65a156885bd1cb35df7cb64afb3f6d9717b470daa41c8058c98c69fd544615e",
+        "pluginTreeSha256": "f4085536ef8fd991cb4fbb1959b59ad0e832c64bdde506dd4597aff5dbd7e25d",
+        "receiptSha256": "d322ba3ee82dfe4ae7811223053250b70fc64da4505f42259845bd88b6690f25"
+      }
+    },
+    {
+      "id": "windows-r5-gui",
+      "date": "2026-11-25",
+      "platform": "Windows 11 NTFS; Python 3.11/3.14 elevated and Limited Interactive; Node 22; visible CfT 156 and 149; isolated three-profile multiplexed gateway, fake model",
+      "result": "Product controls observed; shipped suite has one test-only UTF-8 pipe failure in each plugin run, full patched suites pass; 156 native driver timestamp selection corrected by independent raw-event supplement; see receipt for exact GUI counts and setup exception.",
+      "scope": "R4 protocol 3.3/K1/X1-X5 plus R5 concurrent per-profile agent windows, capture pacing and command-key stress; no release approval; test-only patch and no-install bootstrap exception explicitly recorded.",
+      "tested": {
+        "commit": "a761da5770354311a58c92b8220670d3e0f283e9",
+        "gitTree": "4710b62f0de9011b0d7e075bb9db53c1f51dfae0",
+        "source": "git archive snapshot, release zip loaded; unchanged product runtime; test-only UTF-8 patch verified separately",
+        "snapshotTarSha256": "3fc7532a8a65cf27e02d486cc46d48a0d3d5cad7493913140af413aa34343e83",
+        "extensionZipSha256": "b65a156885bd1cb35df7cb64afb3f6d9717b470daa41c8058c98c69fd544615e",
+        "pluginTreeSha256": "f4085536ef8fd991cb4fbb1959b59ad0e832c64bdde506dd4597aff5dbd7e25d",
+        "receiptSha256": "40f420472c58c2ff0c1c6a8d32ddfc000bd4fc42ab0b7449a7b55f35c42d18d8"
+      }
+    },
+    {
+      "id": "macos-r6-live",
+      "date": "2026-11-25",
+      "platform": "macOS arm64 27.2.1; CfT 156.0.8078.80 and 145.0.7632.6; Playwright 1.62.1; isolated three-profile gateway, fake model",
+      "result": "| run3-cft156 | 49/49 | PASS |; | run4-cft145 | 49/49 | PASS |; | Shipped harness 1248 | 9/9 | PASS |; | Shipped harness 1208 | 9/9 | PASS |",
+      "scope": "R6 revocation-safe eviction, explicitly named close successor, concurrent screenshots; R5 concurrent scheduler and R4 basics. Windows R6 not tested; see receipt for infrastructure attempts and limits.",
+      "tested": {
+        "baseCommit": "a761da5770354311a58c92b8220670d3e0f283e9",
+        "gitTree": "37d8c61c30a10e9b584680d62c0e5f25c6b51115",
+        "source": "git archive of uncommitted final tree; no commits",
+        "snapshotTarSha256": "b2abdf18082f14fbf334313c234fdaded6569bcfd3834149be85180edee9670f",
+        "extensionZipSha256": "4056c61dd04b59972f98cfe7dfe14a621e037d4d18d306bcefe57e38d9f49eff",
+        "pluginTreeSha256": "d7f6290a565afbc9f494e02a3d59dd38c8fcf761e4451f1fabb73827e6ed7cfc",
+        "receiptSha256": "fd99a90422fe58b2bdf351f5a4eb0be22a706fb5f4f91524b01915433045fb3b"
+      }
+    },
+    {
+      "id": "windows-r6-gui",
+      "date": "2026-11-25",
+      "platform": "Windows 11 NTFS; Python 3.11/3.14 elevated and Limited Interactive; Node 22; visible CfT 156.0.8078.80 and 149.0.7827.55; isolated three-profile multiplexed gateway, fake model",
+      "result": "149.0.7827.55: 51/51 live; 156.0.8078.80: 51/51 live; shipped protocol 3.3 harness 9/9 per version; all unpatched Windows suite lanes pass; 15 real-Windows + 5 interop tests per Python/token combination; doctor creates nothing; zero native agent focus/flash violations",
+      "scope": "R6 post-revocation cap eviction, explicit close reveal and concurrent fair captures; R5 concurrent real scheduler profiles in separate windows plus R4 pairing 3.3/restart/X1-X5/cron/Pause/encrypted chat/impostor regressions. No paid model or release approval. External driver setup failures retained and excluded; no product patches or rule exceptions.",
+      "tested": {
+        "commit": "cc049ca56c33503f217461c32b7a01c9de811945",
+        "gitTree": "37d8c61c30a10e9b584680d62c0e5f25c6b51115",
+        "snapshotTarSha256": "78cd661fb1967abcd48245ecf927d7eca27a636caf633c00910d2c1cbf2eae9f",
+        "extensionZipSha256": "4056c61dd04b59972f98cfe7dfe14a621e037d4d18d306bcefe57e38d9f49eff",
+        "pluginTreeSha256": "d7f6290a565afbc9f494e02a3d59dd38c8fcf761e4451f1fabb73827e6ed7cfc",
+        "source": "Supplied cc049ca git archive, tree reconstructed and artifact hashes recomputed on the Windows test host; extension loaded from release zip, isolated installed runtime files equal source",
+        "receiptSha256": "ea67b19d7535f535435d355ec95c923126c85d22dc3b6c1d9aa81b5296d1af75"
+      }
+    },
+    {
+      "id": "macos-r7-live",
+      "date": "2026-11-25",
+      "platform": "macOS arm64 27.2.1; CfT 156 and 145; Playwright 1.62.1; isolated three-profile gateway, local fake model",
+      "result": "| run1-cft156 | 51/51 | PASS |; | run2-cft145 | 51/51 | PASS |; | Shipped harness 1248 | 9/9 | PASS |; | Shipped harness 1208 | 9/9 | PASS |",
+      "scope": "R7 serialized multi-close/activate and three-profile screenshot fairness; R6 regressions; R5 concurrent scheduler; R4 basics. No Windows R7 or publication approval.",
+      "tested": {
+        "baseCommit": "6e6e045604ca09da78aac6858f359d04ac8fb2bb",
+        "gitTree": "5f74a0e10576b24527685c037c153d29c50d28c6",
+        "source": "Uncommitted final tree, alternate index and git archive; no commits",
+        "snapshotTarSha256": "9a30235a74bdd05c0584a7831ff68f6d8b5901dfa9a6fa097b3d3f2d39740e07",
+        "extensionZipSha256": "19ff107885413681d9c74c3680ff629839b06131c5db0ae100076fb6bc02aad4",
+        "pluginTreeSha256": "9f04a068dda9fda441741a8dbdd3d12372b432211e0fa654de934f272c6b85e5",
+        "receiptSha256": "252ef8a4d469eced8b8518028edf3e5230a60b17a4d0585167245b746ee6b65a"
+      }
+    },
+    {
+      "id": "macos-r8-live",
+      "date": "2026-11-25",
+      "platform": "Mac test host, macOS arm64 27.2.1; Chrome for Testing 156 and 145; Playwright 1.62.1; isolated three-profile gateway, local fake model",
+      "result": "CfT 156 composite coverage: main run 54/55 with one fail-closed target_changed on a still-loading fixture, plus a 10/10 settled supplement; CfT 145 55/55; shipped harness 9/9 on each.",
+      "scope": "R8 bounded Chrome calls, beforeunload Cancel recovery, opener repoint, only-tab workspace window close and busy-profile close; retained R4/R5/R6/R7 regressions. No Windows R8 or publication approval. Excluded setup attempts are explicitly recorded.",
+      "tested": {
+        "baseCommit": "783912c2caae220b6b2d7519e035e5f0a89b4d81",
+        "gitTree": "a377c83a277116c067831d83f217614d647f5a29",
+        "source": "Uncommitted final tree, alternate index and git archive; no commits; tree equals commit 549c3e0",
+        "snapshotTarSha256": "f75bb70ae64b01d9a3640936fc7942cac0309dbd76608a3005c7610f4acd53e2",
+        "extensionZipSha256": "38dfcdf1286b84d9d941f1136c9caf45d3496fbec974390c34ef363959130cfc",
+        "pluginTreeSha256": "6e695cd7fedf913347efe471c1910619541fbc59f5830369c732616c3a23073c",
+        "receiptSha256": "c395e15708f444f5595034a1d8485e97cd11426b2f1ae4f5a0a8892b5f9f69ed",
+        "commit": "549c3e07103b561d8c2e98fa4bce041294fe4dcd"
+      }
+    },
+    {
+      "id": "windows-r8-gui",
+      "date": "2026-11-25",
+      "platform": "Windows 11 NTFS; Python 3.11/3.14 elevated and Limited Interactive; Node 22; visible CfT 156 and 149 on the Windows test host",
+      "result": "Functional PASS: all unpatched suite lanes, real-Windows and interop tests, doctor and visible GUI checks on both browsers. Execution-rule exception: GUI TEMP privacy was corrected partway through; not a no-exceptions run. Exact counts and scope are in the receipt.",
+      "scope": "R8 bounded close/activate admission, beforeunload Cancel, parent/child and last-workspace-tab close, busy-profile close; R7 external-topology races and three-profile screenshot fairness; R6/R5/R4 regressions. No paid models or publication approval.",
+      "tested": {
+        "commit": "549c3e07103b561d8c2e98fa4bce041294fe4dcd",
+        "gitTree": "a377c83a277116c067831d83f217614d647f5a29",
+        "snapshotTarSha256": "803debfabb56c6e2770e5f3b17fb2203d78f5441127ca80408598e80764e2c71",
+        "extensionZipSha256": "38dfcdf1286b84d9d941f1136c9caf45d3496fbec974390c34ef363959130cfc",
+        "pluginTreeSha256": "6e695cd7fedf913347efe471c1910619541fbc59f5830369c732616c3a23073c",
+        "receiptSha256": "408cbc54fa264d07d02d761c15d84749382926a8ccf424db7051f2f2a4d591ac",
+        "source": "Supplied commit archive; Git tree reconstructed and release_manifest hashes recomputed on the Windows test host; extension from release ZIP and all isolated runtime plugin copies source-equal"
+      }
+    },
+    {
+      "id": "macos-r9-live",
+      "date": "2026-11-25",
+      "platform": "macOS arm64; Chrome for Testing 156 and 145; Playwright 1.62.1; isolated three-profile gateway, local fake model",
+      "result": "61/61 live checks and shipped harness 9/9 on each browser; all final suite gates pass; sentinel unchanged and owned processes cleaned up.",
+      "scope": "R9 unresolved-window fencing, focused own-window closure, bounded cap+1 eviction reporting and partial-close diagnostics; full R8/R7/R6/R5/R4 regressions. No Windows R9 or publication approval. Superseded diagnostics and a stale wrapper invocation are excluded.",
+      "tested": {
+        "baseCommit": "2e07eec1f7461684a2db080129125be6bab63258",
+        "gitTree": "9efe1b9e4d9814e2f3b3d657faf9aa16ce1c3ecf",
+        "source": "Uncommitted final tree, alternate index and git archive; extension extracted from packaged ZIP; three installed plugin trees equal manifest; no commits",
+        "snapshotTarSha256": "5b91eeca3c335078557b7db6fb2538c860a31dd35dd8979441bfa98bd7674c4e",
+        "extensionZipSha256": "969e00c0c68b3f8288ef5563782a51ba9e5efe51dc337d5409dda3c9162ed92a",
+        "pluginTreeSha256": "57099346302378acc0fb5d7a24f73679cae504207a2067317cc886d28aec5a98",
+        "receiptSha256": "a9bcda4cadcbc55be1dedb74d707140743c1e1e2ec254d76188cd78b054eaa94"
+      }
+    },
+    {
+      "id": "windows-r9-gui",
+      "date": "2026-11-25",
+      "platform": "Windows 11 NTFS; Python 3.11/3.14 elevated and Limited Interactive; Node 22; visible CfT 156 and 149 on the Windows test host",
+      "result": "PASS: unpatched suites in all token/version lanes, all real-Windows and interop checks, read-only doctor, denied-state diagnostics, shipped harness and full visible R9/R8 regression checks. Private TEMP preflight and unchanged live sentinel; exact counts in receipt.",
+      "scope": "R9 unresolved mutation fencing, real beforeunload Leave/Cancel recovery, focused own-window chat/cron policy and stuck-eviction ceiling; full R8/R7/R6/R5/R4 regression checks and native focus/flash trace. No paid models, publication approval, branded Chrome or real-user migration.",
+      "tested": {
+        "commit": "45a2062fc46003b9a4235ed14d349a9d23de82e1",
+        "gitTree": "9efe1b9e4d9814e2f3b3d657faf9aa16ce1c3ecf",
+        "snapshotTarSha256": "a6ea5501f3d3dc16bf06e6e3c0bd800a87bde469317a0242854fb6f98dae9d61",
+        "extensionZipSha256": "969e00c0c68b3f8288ef5563782a51ba9e5efe51dc337d5409dda3c9162ed92a",
+        "pluginTreeSha256": "57099346302378acc0fb5d7a24f73679cae504207a2067317cc886d28aec5a98",
+        "receiptSha256": "2a02df23de3b1420491f336e9c902efcd266c5bae27f1b369a88d23a37f50d34",
+        "source": "Supplied commit archive; Git tree reconstructed and release_manifest hashes recomputed on the Windows test host; extension from release ZIP and three isolated runtime plugin copies source-equal"
+      }
+    },
+    {
+      "id": "macos-r10-live",
+      "date": "2026-11-25",
+      "platform": "macOS arm64; Chrome for Testing 156 and 145; Playwright 1.62.1; isolated three-profile gateway, local fake model",
+      "result": "run1-cft156: 67/67; run2-cft145: 67/67; shipped harness 9/9 each; sentinel unchanged; owned processes cleaned up.",
+      "scope": "R10 durable unresolved-effect record and forced service-worker restart while a real beforeunload prompt remains open; fenced visible screenshot, Leave recovery, YOLO/card wording and narrow expiry; full R9/R8/R7/R6/R5/R4 regressions. No Windows R10 or publication approval.",
+      "tested": {
+        "baseCommit": "45a2062fc46003b9a4235ed14d349a9d23de82e1",
+        "gitTree": "50eca83e3d33a76336d1711619bc4f536983cedc",
+        "source": "Uncommitted final tree, temporary index and git archive; extension from packaged ZIP; three installed plugin trees equal manifest; no commits",
+        "snapshotTarSha256": "25a23690220dbb42622b568e4effabb98a364af48b135a933df74f09d3ecd5e6",
+        "extensionZipSha256": "861c9967062d87a73aaaa5f2139ed26bfa500c4c943162621e17d8dae54c6c25",
+        "pluginTreeSha256": "f365b928850f7bfd1a2bba7b257367156a5bb6cf8212221ef72e171df3db712a",
+        "receiptSha256": "a0ab614031b7a37b3d888a230b752ead9d2d5159abb7c7cbe1e722facd3a0578"
+      }
+    },
+    {
+      "id": "windows-r10-gui",
+      "date": "2026-11-25",
+      "platform": "Windows 11 NTFS; Python 3.11/3.14 elevated and Limited Interactive; Node 22; visible CfT 156 and 149 on the Windows test host",
+      "result": "PASS: hash-bound unpatched suites, all real-Windows and interop checks, read-only doctor, denied pairing diagnostics, shipped harness and full visible R10/R9 regression checks. Exact counts in receipt.",
+      "scope": "Forced worker stop during unresolved original beforeunload close; persisted fencing, Leave recovery, visible screenshot, YOLO/card wording and wrapping; full regressions and native focus/flash trace. Private TEMP and unchanged sentinel. No paid calls or publication approval.",
+      "tested": {
+        "commit": "f4aa7679fb1bf341277f1fabd3536d0a406a6e80",
+        "gitTree": "50eca83e3d33a76336d1711619bc4f536983cedc",
+        "snapshotTarSha256": "ba7b8825564ce125abc4fea731a5eaa7e1002aae5dd2f6ead528ca8a4d023827",
+        "extensionZipSha256": "861c9967062d87a73aaaa5f2139ed26bfa500c4c943162621e17d8dae54c6c25",
+        "pluginTreeSha256": "f365b928850f7bfd1a2bba7b257367156a5bb6cf8212221ef72e171df3db712a",
+        "receiptSha256": "a2bddae9338e2b9d1ba2e69a4a5d99f3e61cf8ca22ef566ecab0b4cb2fdf7b99",
+        "source": "Supplied commit archive; release_manifest hashes recomputed on the Windows test host; extension from release ZIP; three isolated runtime copies source-equal"
+      }
+    },
+    {
+      "id": "macos-r11-live",
+      "date": "2026-11-25",
+      "platform": "macOS arm64; Chrome for Testing 156 and 145; Playwright 1.62.1; isolated three-profile gateway, local fake model",
+      "result": "run1-cft156: 67/67; run2-cft145: 67/67; shipped harness 9/9 each; sentinel unchanged; owned processes cleaned up.",
+      "scope": "R11 no-such-tab-only absence recovery, single final focus/strip observation and pre-dispatch diagnostic; full R10/R9/R8/R7/R6/R5/R4 live checks, forced worker restart with prompt open, own-window cron focused/unfocused checks and continuous native sampling. No Windows R11 or publication approval.",
+      "tested": {
+        "baseCommit": "f4aa7679fb1bf341277f1fabd3536d0a406a6e80",
+        "gitTree": "b4e277265c76ec4ba83aa2887835dc9018c73903",
+        "source": "Uncommitted final tree, temporary index and git archive; extension from packaged ZIP; three installed plugin trees equal manifest; no commits",
+        "snapshotTarSha256": "7484f7ca7a4a52fb498d2682800835fcad89c0351e81fdbfbbf7ac74036699ed",
+        "extensionZipSha256": "0177b3a6149142134ae4a0c61e6a571820dad91f48cbb1fa45bd3eae68311299",
+        "pluginTreeSha256": "320be9c1f6f4da41d44893c2797cb2ba4cf55de16d64ddc44081dadc138f2919",
+        "receiptSha256": "66512e56243dbbba49456a5f3f4fd21c4bfa57b3a63b92afb30ec27b04aaa91b",
+        "commit": "86283aadef41b2866f76107bac1d40216e3987c1"
+      }
+    },
+    {
+      "id": "macos-r12-live",
+      "date": "2026-11-25",
+      "platform": "macOS arm64; Chrome for Testing 156 and 145; Playwright 1.62.1; isolated three-profile gateway, local fake model",
+      "result": "run1-cft156: 70/70; run2-cft145: 70/70; shipped harness 9/9 each; sentinel unchanged; owned processes cleaned up.",
+      "scope": "R12 two-window last-tab batch, popup last-tab approval, unrelated unfocused-window insertion; full R11 check list, original prompt across worker restart, native unique-window prompt identity. No Windows R12 or publication approval.",
+      "tested": {
+        "baseCommit": "86283aadef41b2866f76107bac1d40216e3987c1",
+        "gitTree": "7b9d771d2b92e765c8f71b5c71cfe46ac1815f21",
+        "source": "Uncommitted final tree, temporary index and git archive; extension from release ZIP; three isolated plugin copies source-equal; no commits",
+        "snapshotTarSha256": "58afe9234c18f500c1ddced2172f2095d0ec02ef03e57346d41441350fa88de7",
+        "extensionZipSha256": "2007267def6017a7c8013bd88dedd8b5fc3cbc81cab8f0bb2cde342b79cf13ff",
+        "pluginTreeSha256": "21e02be0494965a1a098c741bf2ee2fcde5ec82c1dbecd2710ed902aa148dc54",
+        "receiptSha256": "cc5cfed5131c877cf00655a23905d47d17477c76de888d187807c798fa98da89",
+        "commit": "cb8ce3f5ae35b78ba4e7d47e4ddd85a90017d8dd"
+      }
+    },
+    {
+      "id": "macos-r17e-live",
+      "date": "2026-11-26",
+      "platform": "macOS arm64 27.2.1; Chrome for Testing 156.0.8078.80 and 145.0.7632.6; isolated Hermes gateway; loopback fake model",
+      "result": "198 PASS / 1 FAIL on each of CfT 156 and 145. The FAIL is the worker-stays-terminated precondition for nested top/child document changes (Chrome wakes the worker on navigation); both changed tabs answered tab_unverifiable without the marker. Recorded by owner decision 2026-11-26 as not settable in Chrome, safe refusal observed. Sentinel unchanged.",
+      "scope": "R17e hash-bound live chain, twelve stages per browser: baseline 82 (R6-fair, R7-fair3, R9-own-unfocused, focused own-window cron refusal), doc-change, input-only, real-page, blank-tab, lists, downloads, extension-reload, reviewer 46, used-flag restart 10, cross-origin nested frames, 10-tab ceiling. CDP-trusted typing, not native OS keyboard. No branded Chrome or publication approval.",
+      "tested": {
+        "commit": "b39a2e8b8fe2d6319620e12c0bac0e4a6288edc2",
+        "gitTree": "99e4c7658383381b44647b431ca7b55242ab46b7",
+        "snapshotTarSha256": "6ac63d7107da01d5f260cc7bc6575dd0a5f462633d93c0b7a279cc506c0f2647",
+        "extensionZipSha256": "485f10c6e2b53b6805b5ed11fe9abe2b815a5710880756e139f6d621ce0aed6b",
+        "pluginTreeSha256": "857f4904803e15e2cb152252fb1817caebf927bc6d4439b0c12b2c9c1a0c091b",
+        "receiptSha256": "6df7fd73ef02667f5fda2657ebf14419e1ebbeff6f3adf7b7964b89b7fac9679"
+      }
+    },
+    {
+      "id": "windows-r17e-gui",
+      "date": "2026-11-26",
+      "platform": "Windows 11 test host; Chrome for Testing 156 and 149; isolated Hermes gateway; local fake model",
+      "result": "PASSED via targeted follow-up on run 603b36cccf5b4822b70bd8172a134d85: A 72/72, B 8/8, C 9/9 on each browser; real SendInput typing incl. innermost cross-origin frame (seven cron refusals, approved attended positive); 10-tab ceiling; stranded tabs omitted with notes; suites and six doctors pass. Original one-command run not clean (CfT149 C1a focus row: desktop contamination, four clean repeats). Disclosed exception: three regenerated shared-install .pyc caches from authorized test dependency preparation.",
+      "scope": "R17e Windows GUI acceptance; not a single clean one-command pass. No branded Chrome or publication approval.",
+      "tested": {
+        "commit": "b39a2e8b8fe2d6319620e12c0bac0e4a6288edc2",
+        "gitTree": "99e4c7658383381b44647b431ca7b55242ab46b7",
+        "snapshotTarSha256": "6ac63d7107da01d5f260cc7bc6575dd0a5f462633d93c0b7a279cc506c0f2647",
+        "extensionZipSha256": "485f10c6e2b53b6805b5ed11fe9abe2b815a5710880756e139f6d621ce0aed6b",
+        "pluginTreeSha256": "857f4904803e15e2cb152252fb1817caebf927bc6d4439b0c12b2c9c1a0c091b",
+        "receiptSha256": "de8e62ee2a9f865a9b18ac5d455d2d901d9265b92eb2f3079fdb7b3a58369b68"
+      }
+    },
+    {
+      "id": "macos-r20-live",
+      "date": "2026-11-26",
+      "platform": "macOS arm64; Chrome for Testing 156.0.8078.80 + 145.0.7632.6",
+      "result": "209 PASS per browser; one not-settable nested-worker lifetime precondition per browser, safe refusal observed. Sharing precedes semantic content inspection; document/activation metadata precedes sharing, so literal zero page access is not certified.",
+      "scope": "Full 13-stage CfT matrix plus qualified typing supplement; production-worker semantic-ordering scope and injected unknown/ceiling preconditions detailed in receipt; not zero-page-metadata-execution evidence, security review or release decision.",
+      "tested": {
+        "commit": "44417a5ae9e96c45ddddff6a08c8c5ff4cd85873",
+        "gitTree": "280d807fef450616cd1de08e3134fb664ca9e32f",
+        "snapshotTarSha256": "a6709d3130f481421dfd314673d3e51f0985ca1ba25af7e0887b03d0cee47626",
+        "extensionZipSha256": "d7911d0a26752599e208431a63a484da0486b5fd13423e85c9ac0d169eed4521",
+        "pluginTreeSha256": "1abf122239c2e9584be06f2334e1928f6d6b6c6541a3160d40e5af35b90164f2",
+        "receiptSha256": "c12180e8de88abe8433b583a6be12963e390c9ea394694b8b2aebb1af2e1823f"
+      }
+    },
+    {
+      "id": "macos-r20-branded-trial",
+      "date": "2026-11-26",
+      "platform": "macOS arm64; branded Google Chrome 158.0.8127.89; the real model configured in the test Hermes profile",
+      "result": "PASS: doctor/pairing, real-model read and approved by-label write, real cron with focus kept, default used-tab protection, ungranted refusal, ten-own-tab ceiling and slot recovery. 8 agent runs / 40 provider API calls.",
+      "scope": "One isolated branded-Chrome real-model/real-scheduler trial; injected incomplete activation metadata for physical-ceiling fixture; sampled native focus evidence; no global keyboard/Windows/security-review claim.",
+      "tested": {
+        "commit": "44417a5ae9e96c45ddddff6a08c8c5ff4cd85873",
+        "gitTree": "280d807fef450616cd1de08e3134fb664ca9e32f",
+        "snapshotTarSha256": "a6709d3130f481421dfd314673d3e51f0985ca1ba25af7e0887b03d0cee47626",
+        "extensionZipSha256": "d7911d0a26752599e208431a63a484da0486b5fd13423e85c9ac0d169eed4521",
+        "pluginTreeSha256": "1abf122239c2e9584be06f2334e1928f6d6b6c6541a3160d40e5af35b90164f2",
+        "receiptSha256": "a8074dfa6c5dd4d39ad9fdf215d45d35882b2d53431b89ce056feb0ab33ca8da"
+      }
+    },
+    {
+      "id": "windows-r20-gui",
+      "date": "2026-11-26",
+      "platform": "Windows 11 test host; Limited Interactive; CfT 156.0.8078.80 + 149.0.7827.55; Python 3.11/3.14; Node 22; isolated offline Hermes and loopback fake model",
+      "result": "Full one-command FAIL (approval harness guard). All required product rows observed PASS after authorized B-only repair cycle 1: A 72/72, B 16/16, C 9/9 per browser; eight suites and six doctors PASS. No clean corrected full-chain PASS claimed.",
+      "scope": "Hash-bound R20 frozen snapshot; genuine-panel native SendInput approvals, label-before/wrapping-label/name typing destinations, target_not_found/no-card, swapped target, disabled pending targets for both typing tools, real cron used-tab refusal, native marker lifecycle and nested-frame controls; full A/C on both browsers. Corrected B is a separately bound targeted repeat.",
+      "tested": {
+        "commit": "44417a5ae9e96c45ddddff6a08c8c5ff4cd85873",
+        "gitTree": "280d807fef450616cd1de08e3134fb664ca9e32f",
+        "snapshotTarSha256": "a6709d3130f481421dfd314673d3e51f0985ca1ba25af7e0887b03d0cee47626",
+        "extensionZipSha256": "d7911d0a26752599e208431a63a484da0486b5fd13423e85c9ac0d169eed4521",
+        "pluginTreeSha256": "1abf122239c2e9584be06f2334e1928f6d6b6c6541a3160d40e5af35b90164f2",
+        "receiptSha256": "d5436fd29ff26d2bd268785bb07054ae2aa62396bce06ce4345c338c978ea30f"
+      }
+    },
+    {
+      "id": "macos-0.3.0-r30-cron-reliability",
+      "date": "2026-11-28",
+      "platform": "macOS arm64, Chrome for Testing 156 headed, two disposable profiles, extension loaded unpacked from the packaged zip, genuine side panel over raw CDP; isolated multiplexed test Hermes gateway with the real cron scheduler, three profiles (plugin 0.3.0) and a loopback fake model",
+      "result": "PASS 18/18: agent crons reach chrome_* through tool search with cron guidance; a stopped MV3 worker, a Chrome restart and a gateway restart are waited out (13.2 s, 8.7 s, 12.7 s) instead of not_linked/not_connected/not_running; a genuinely unverifiable stale tab is replaced by a fresh agent tab (replacedTabId); two profiles' crons run concurrently and stay isolated; a job whose enabled_toolsets omit sidecar-chrome is named by doctor; chrome_ready gives not_paired / origin_not_granted / paused / scripts_disabled with fixes; Reddit-shape shadow-DOM title typed and Post clicked once, shadow payment still needs approval; user tab, used tab and payment refusals unchanged. Base 0.2.4/0.2.3: 11/18. Failing-first: 12/15 extension tests fail on 0.2.4; plugin R30 tests do not import on 0.2.3",
+      "scope": "Cron reliability: readiness tool, bounded connect waits, keepalive/reconnect, stale-tab recovery, retry/remediation fields, argument hints, cron guidance and doctor checks, shadow-DOM lookups. Real Hermes cron scheduler with a fake model plus the script client; loopback fixtures. No real model, branded Chrome, Windows live, real Mac sleep or real reddit.com. Receipt: Sidecar-Chrome-Evidence/r30-cron-reliability/RECEIPT.md.",
+      "tested": {
+        "commit": "5681cf23bebfc9d83c59b24bec799eedab1adede",
+        "gitTree": "cee24edadb6206917df024ab4b3ff11b4ad0b6e0",
+        "source": "git archive of the code commit; zip packaged from that snapshot. Final commit differs by this receipt registration only.",
+        "snapshotTarSha256": "f30e4fcbbf67b76cc7e8dae1a7e5df03af3fed19f940b43a59d4ae3868641dcf",
+        "pluginTreeSha256": "69f0fbba9bd3cd07757171a03501726ba0a060920b2b3277ce92e2ad1e528df3",
+        "extensionZipSha256": "ec187ffda706026bece7aad947c0dda270648d84812c392f4c47456d7d1c11c2",
+        "receiptSha256": "422a17b20bf873e1b4b46355498fdc561c7c31b6ecad21ae7defeb2b29acc45e"
+      }
+    },
+    {
+      "id": "macos-0.4.0-r31-mail-lane",
+      "date": "2026-11-29",
+      "platform": "macOS arm64, Chrome for Testing 156 headed, two disposable profiles, extension loaded unpacked from the packaged zip, genuine side panel over raw CDP; isolated multiplexed test Hermes gateway with the real cron scheduler, two profiles (plugin 0.4.0), a loopback fake model and a loopback HTTPS Outlook-shaped fixture mapped to outlook.office.com",
+      "result": "PASS 16/16: grant options set by trusted panel click; chrome_mail_ready/list/search/open and draft new/update/save/readback and reply on the fixture with 0 sent/deleted/moved; read state restored; on a draft lane generic Send/Ctrl+Enter/typing/Delete/Move refused lane_refused (0.3.0: 2 sent, 1 deleted, 1 moved) while message-row navigation works; a grant without options behaves as 0.3.0; non-allowlisted model route refused model_not_allowed naming auxiliary.approval; account mismatch refused without revealing either address; read lane refuses drafts; agent cron via the real scheduler with the 13-tool mail toolset. Base 0.3.0: 15/16 (no mail tools). Failing-first: 19/20 R31 extension tests fail on 0.3.0; plugin R31 tests do not import on 0.3.0",
+      "scope": "Mail Lane: grant lanes (full/draft/read), expectAccount, localModelOnly with an exact model-endpoint allowlist, Outlook Web adapter with PROVISIONAL anchors, nine chrome_mail_* tools, toolset: mail, private decision log, Phase 0 structure-capture script (offline tests only). Synthetic loopback fixture; no real mailbox, real model, branded Chrome or Windows live. Receipt: Sidecar-Chrome-Evidence/r31-mail-lane/RECEIPT.md.",
+      "tested": {
+        "commit": "4ce71ed25b6a93b233d22d335705aa4c52857ba7",
+        "gitTree": "a77ae7505c5dcd16277e888f486787bbba17f0d3",
+        "source": "git archive of the code commit; zip packaged from that snapshot. Final commit differs by this receipt registration only.",
+        "snapshotTarSha256": "96bb620f0cd0d8768a05276dfc007a2fd7f9fff6b781aeba649ae5a22db639c0",
+        "pluginTreeSha256": "6d0bf8d992530a189e3c19c7fa6d28443672f54dd70a916510fae4bf24e37189",
+        "extensionZipSha256": "bf1cb0ae6741d105ac7cdf56c72188bc59823891b71b63c9489558888d1ec7a9",
+        "receiptSha256": "27da6d4e5eb40ad637e009433d75cee6cfb9acda6475c303d060ba8dc5ae14d5"
+      }
+    },
+    {
+      "id": "macos-0.4.1-r32-mail-reanchor",
+      "date": "2026-11-29",
+      "platform": "macOS arm64, Chrome for Testing 156 headed, two disposable profiles, extension loaded unpacked from the packaged zip, genuine side panel over raw CDP; isolated multiplexed test Hermes gateway with the real cron scheduler, two profiles (plugin 0.4.1), a loopback fake model and a loopback HTTPS Outlook-shaped fixture built from a structure-only capture of the real page, mapped to outlook.office.com and outlook.cloud.microsoft",
+      "result": "PASS 20/20: list/open/search fields from the real row and reading-pane structure; drafts new/update/save (autosave)/readback and reply with 0 sent/deleted/moved/discarded; read state restored by the row's own toggle; on a draft lane generic clicks on data-testid=ComposeSendButton, Ribbon*/Floatie* controls and Discard refused lane_refused with no click reaching the page; outlook.cloud.microsoft served, its lazily loaded account control opened and closed once by chrome_mail_ready only; draft_new with nothing to type refused before compose opens; a failure after compose opened reports draftLeftBehind with the draftId, not retryable, nothing discarded; grants without options behave as before; model_not_allowed, account mismatch, read lane; agent cron via the real scheduler. Base 0.4.0 on the same structure: 13/20. Failing-first: 30/34 extension mail tests and 5/5 plugin tests fail on 0.4.0",
+      "scope": "Mail Lane 0.4.1: Outlook Web adapter re-anchored on a structure-only capture (host outlook.cloud.microsoft, version probe, row/reading-pane/account/compose anchors marked CONFIRMED or PROVISIONAL), blank-compose-creates-draft semantics (content check, draftId, draftLeftBehind), lane regression rows on the real compose controls. Synthetic loopback fixture; no real mailbox, real Outlook page, real model, branded Chrome or Windows live. Receipt: Sidecar-Chrome-Evidence/r31-mail-lane/r32/RECEIPT.md.",
+      "tested": {
+        "commit": "a170615e3062dcfa90536f5cfdfda860c75b90ac",
+        "gitTree": "b2670b2cc886a784eb4ea8b504ccf8525e4a1ec0",
+        "source": "git archive of the code commit; zip packaged from that snapshot. Final commit differs by this receipt registration only.",
+        "snapshotTarSha256": "3aa6b5498d62726a47ac294223d5c6f4f2536aaf49257105647e549fc4096558",
+        "pluginTreeSha256": "ef8a34597283a593c57942b1d87feb052af7bb28f251f3163f2e94599aa413c0",
+        "extensionZipSha256": "f56758a270a7b495b5de17259b4ebe5c8f4320f4a968effd23d0151018e9b757",
+        "receiptSha256": "ea7ed22c98fbead4c75917ec39160fd49ba9477524171cd7542751db1527edad"
+      }
+    },
+    {
+      "id": "macos-0.4.2-r33-mail-real-app",
+      "date": "2026-11-30",
+      "platform": "macOS arm64, Chrome for Testing 156 headed, two disposable profiles, extension loaded unpacked from the packaged zip, genuine side panel over raw CDP; isolated multiplexed test Hermes gateway with the real cron scheduler, two profiles (plugin 0.4.2, one with toolset mail), a loopback fake model and a loopback HTTPS Outlook-shaped fixture modelling the real app's same-document route change, delayed reading-pane render and unrendered virtualised list, mapped to outlook.office.com and outlook.cloud.microsoft",
+      "result": "PASS 25/25: open on the real route change (/mail/ -> /mail/inbox/id/:id in the same document) returns the message with read state restored by the row's own toggle; a different message opening stays target_changed with nothing of it returned; a list whose rows are not rendered answers the retryable mail_list_not_ready (never an empty list) and works once rows render; chrome_mail_open_tab opens, reuses and chrome_mail_close_tab closes only the profile's own mail tab, mail tools work without tabId; agent cron via the real scheduler on the mail toolset (no tab tools offered) runs open_tab, ready, list, open, reply draft, save, readback and close_tab; all R32 rows (fields, drafts, lane refusals on the real compose controls, account control, draftLeftBehind, grants without options, model_not_allowed, account mismatch, read lane, private log). Base 0.4.1 on the same fixture: 14/25 (open target_changed, unrendered list read as empty). Failing-first: 13/13 extension and 7/7 plugin tests fail on 0.4.1",
+      "scope": "Mail Lane 0.4.2: mail operations bound to tab + approved document + origin + adapter operation instead of the exact URL, pane freshness on open, unrendered-list detection, unread signals confirmed, the profile's own mail tab (open/reuse/close) and small-model tool descriptions. Synthetic loopback fixture; no real mailbox, real Outlook page, real model, branded Chrome or Windows live. Receipt: Sidecar-Chrome-Evidence/r31-mail-lane/r33/RECEIPT.md.",
+      "tested": {
+        "commit": "5e91041252a100534b2c6dfd2b2e0fc187119a45",
+        "gitTree": "284fbc777569013420c2a05fec4b9df05a318161",
+        "source": "git archive of the code commit; zip packaged from that snapshot. Final commit differs by this receipt registration only.",
+        "snapshotTarSha256": "ce3d17401e18bc14c0e2e58b4b1e867ca279b8f88a63abfd1151c61ff53199f7",
+        "pluginTreeSha256": "3a55e49fadafccac3e60ff4e93b6d0e4f405226cb4196d7888ea6c59818d250c",
+        "extensionZipSha256": "e3fe698c0d73e27f81995f3e653927a5d30c80c4f4b3ef4efe5dcb577269b56f",
+        "receiptSha256": "00d13511d3593afd271cfc1c417bd7dedeb57a8c7bd37ea2952fd5ec788eeb7e"
+      }
+    },
+    {
+      "id": "macos-0.4.3-r34-draft-attachments",
+      "date": "2026-11-30",
+      "platform": "macOS arm64, real Chrome for Testing 156, two disposable profiles, extension loaded from the packaged ZIP, genuine side panel over raw CDP; isolated multiplexed Hermes gateway and real cron scheduler; loopback fake model and synthetic HTTPS Outlook-shaped fixture. Separate local unit CI on macOS, Linux Docker and Windows, each Python 3.11 and 3.13.",
+      "result": "PASS 34/34: all 25 R33 regressions and A1-A9 attachment rows. Exact received bytes and outgoing rename, unchanged source, verified identical-source retry without duplicate upload, busy timeout unverified with exactly one received file, failed upload attached:false, approved-directory/approval/read-lane refusals, identical-label different-source ambiguity unverified without upload, distinct-size-label same-name file attached separately, readback after same-document compose reopen. Zero attachment Send tripwire hits. Same reconciled harness on 0.4.2: 25/25 regressions, 0/9 attachment rows with unavailable-tool causes explicitly validated. Independent fixture qualification 38/38. Two new product regression tests failed before the source-identity correction. All six local unit jobs passed: extension 1015/1015, side panel 43/43, vendor pins, platform Python suites.",
+      "scope": "Draft PDF attachments 0.4.3: approved local PDF path-only API, existing upload approval and mail-lane/account/model/workspace guards, fresh saved UI evidence and attachment readback. Synthetic fixture/fake-model E2E, not real Outlook, real model, branded Chrome or live Windows attachment acceptance. Attachment/menu/input/chip, English size and saved-status anchors remain provisional. Display verification is not server byte equality; draft identities and retry latches are document-local. A8 reconciliation accepts unverified only for identical size labels; distinct labels must attach. A4 keeps ok attached:false; A9 is same-document reopen; A3 remains busy 45 seconds. Receipt: Sidecar-Chrome-Evidence/r31-mail-lane/r34/RECEIPT.md.",
+      "tested": {
+        "commit": "76e5a881eb12a9360b120359960b8c246ec331dc",
+        "gitTree": "83d16160f784cdd47a0d49a951d93ae57c266297",
+        "source": "git archive of the code commit; exact loaded extension members and plugin digest matched the packaged build. Final release commit adds this receipt registration only.",
+        "snapshotTarSha256": "81d6c45f8f5fd04c2134b0ab6d3fddc33ee35f84014a7fe1a3f5fdbba4ad2852",
+        "pluginTreeSha256": "6ed6fe5a0729e9610177aedd1ea0b7802aef07115dc2153a1fff6e696bbd7e34",
+        "extensionZipSha256": "e7bdac4ae1e26e8da0f730a240a4c4a16c5ac84d58df4b10ccd53bca9a6e2b41",
+        "receiptSha256": "1cea041781961735a7fde19e8e26970ca188dcad13a9940602ced4057a4873fd"
+      }
+    },
+    {
+      "id": "macos-0.4.5-r36-real-attach-shapes",
+      "date": "2026-11-30",
+      "platform": "macOS arm64, Chrome for Testing 156 headed, two disposable profiles, packaged extension, genuine side panel, isolated multiplexed gateway and real cron scheduler, fake model and synthetic HTTPS Outlook-shaped fixture. Local Python 3.11/3.13 suites on macOS, Linux Docker and Windows SSH.",
+      "result": "ISOLATED PASS 34/34: 25 retained mail/safety rows and nine attachment rows. Baseline 0.4.4 on the same fixture: 28/34 (25/25 regressions, 3/9 attachments). Fixture self-test 38/38. All 11 R36 tests failed first on the old adapter; full extension suite 1033/1033, side panel 43/43 and three vendor pins passed. Platform Python suites passed. Windows SSH transports returned 255; completed remote logs, exact source HEAD, clean trees and raw log hashes were separately verified, not reclassified as successful transport exits. REAL OUTLOOK INCOMPLETE: supervised unfocused-window probe reached the visible Message Attach menu and captured a document file-input click, but did not confirm the expected chip. No hidden/occluded path acceptance.",
+      "scope": "0.4.5: visible Message-ribbon Attach file outside compose, exact Browse-this-computer BUTTON in the named menu, capture-phase native picker suppression, document-level input assignment, compose-local file-attachments listbox/option chips and byte-size labels; constant stages including chip, conservative saved evidence and duplicate-attempt latches. No hidden-ribbon fallback, drop/paste, recent-file item, send path, install or push. Larger ceil-KB and saved-status anchors remain provisional; display verification is not server byte equality. Real-site chip confirmation remains a release HOLD even when artifact hashes match. Receipt: Sidecar-Chrome-Evidence/r31-mail-lane/r36/RECEIPT-pre-direct-input.md.",
+      "tested": {
+        "commit": "8d778466dd342217a5d223eb34d51fa89e11d084",
+        "gitTree": "abaaa4e6134667190723b679bec79713e79b43e4",
+        "source": "git archive of the code commit; loaded ZIP members and copied plugin files matched exactly. Final registration changes receipt metadata only.",
+        "snapshotTarSha256": "518a63bfc034194497d4007b5299e9b089482784cc11a65a686ae52fd620c846",
+        "extensionZipSha256": "9cc4f87a7b15ac7198377a3dec49a239c980619506c1376392dd540067ee77ba",
+        "pluginTreeSha256": "e8102290df70563ffc10e72d28b5d8daa6c1ae6f3b509dbd9ca0539719879023",
+        "receiptSha256": "0632037bfa3ff5b273a0900f105a147f38d92b0716488c85142ca6bb850a9e5e"
+      }
+    },
+    {
+      "id": "macos-0.4.5-r36-direct-input",
+      "date": "2026-11-30",
+      "platform": "macOS arm64 local suites and isolated packaged Chrome for Testing 156 synthetic fixture; Python 3.11/3.13 local CI on macOS, Linux Docker amd64 and Windows SSH.",
+      "result": "SUITES PASS: all 17 revised R36 tests failed first on 18d84d1 product code; one broker diagnostic test failed first. Local Python 451 passed/21 skipped, extension 1039/1039, side panel 43/43, vendor 3/3. Six CI jobs PASS with clean sources and exit 0, including both Windows SSH transports. Isolated browser: 11/12 candidate rows and 2/12 baseline rows in both modes; all 11 product observations pass, but document.hidden=false fails the hidden-document precondition. No occluded-document candidate acceptance or new real-Outlook run is claimed.",
+      "scope": "Direct first local-computer-filein input without accept; connected single-compose guard (attach_target), native FileList input/change, compose-local name/size chip, bytes/KB/MB readback, fresh save evidence and retained duplicate/source/approval guards. No ribbon, menu, picker interception, drop/paste or recent-file-label reads. Worker-to-content-script browser probe only: no broker/cron/genuine-panel qualification or disposable Hermes installation. Maintainer-supplied successful hidden real-site probes motivate the route but do not qualify candidate bytes. Windows used private work/TEMP and SSH administrator token, not hosted standard-user CI. Receipt: Sidecar-Chrome-Evidence/r31-mail-lane/r36b/RECEIPT.md. No install or push.",
+      "tested": {
+        "commit": "6d4cc7b300293915711d31123fe31aa527a8c4ee",
+        "gitTree": "e6ef5aaa8298e9b636efcd281c4957482f743853",
+        "source": "Git-object export and deterministic release packager; isolated browser unzipped the candidate artifact. Final receipt registration changes metadata only.",
+        "extensionZipSha256": "b0f2172ce66c2ba04622c657f46d846f765240cbb9239f230f446d52c103fa39",
+        "pluginTreeSha256": "0fbb69311b4441b5b50d0c9dd7ae3902e6368aea3f3e36fb01a17d67cbb9be5f",
+        "receiptSha256": "61c28cc1d0d20cdfd242751f326d77ccc2d433b6ad9abf759e23b6755f6bad85"
+      }
+    },
+    {
+      "id": "macos-0.4.5-r36-final",
+      "date": "2026-12-01",
+      "platform": "macOS arm64, Linux Docker amd64 and Windows SSH; Python 3.11/3.13, Node 22. Supervising operator supplied real Outlook acceptance on the real gateway with extension b8f02e9 and plugin ed94d83.",
+      "result": "PASS: six clean-source local unit CI lanes; extension 1043/1043, side panel 43/43, vendor 3/3 each. Python macOS 450 passed/22 skipped, Linux 448/24, Windows 437/35. Both Windows SSH transports exited 0. Supplied REAL OUTLOOK PASS: open_tab ok; ready ready/match/modelEndpoints allowed; draft_new ok; draft_attach attached:true status present_after_save saveEvidence save_line_changed, sidecar-attach-test.pdf 615 bytes; draft_readback saved:true attachment present and subject correct; close_tab ok. Nothing sent.",
+      "scope": "Final direct-input route, chip whitespace, Draft saved at evidence, body above retained Signature including late-signature fixtures, 1280x800 mail window, hidden New duplicate avoidance and stage diagnostics. Real-site evidence is supplied prior operator observation, not an independent release-task repeat; no universal hidden/occluded acceptance, server-byte equality or live Windows browser claim. Prior R36 attachment HOLD is superseded for these exact bytes only. Windows local CI uses SSH administrator token and private TEMP, not hosted standard-user CI. No install. Receipt: Sidecar-Chrome-Evidence/r31-mail-lane/r36-final/RECEIPT.md.",
+      "tested": {
+        "commit": "b8f02e91846dbd64a1b5a88f3f96f82beb3344f2",
+        "gitTree": "6cbabf4a5bfc8e6a18b561bf38ccdcc573f84499",
+        "source": "Clean Git-object export with shallow checkout metadata; deterministic extension package. Release commit changes changelog and receipt metadata only. Plugin tree equals ed94d83; extension ZIP equals b8f02e9.",
+        "extensionZipSha256": "c168dfd5a4578c850e83d4e04298b4d8e1ef2ee7d0cf46c80fb6092e3dce441c",
+        "pluginTreeSha256": "0fbb69311b4441b5b50d0c9dd7ae3902e6368aea3f3e36fb01a17d67cbb9be5f",
+        "receiptSha256": "377d1a21e19bf4a2845840a19ed884b31e87641d318acec107eb5e373d242219"
+      }
+    },
+    {
+      "id": "macos-0.4.5-readme-generic-fixtures",
+      "date": "2026-12-01",
+      "platform": "macOS arm64 local Python/Node suites; no new Linux or Windows run.",
+      "result": "LOCAL SUITES PASS: Python 456 passed, 16 skipped, 227 subtests passed; extension 1043/1043; side panel 43/43; vendor pins 3/3; harness syntax check and 19 local README/changelog links passed.",
+      "scope": "Documentation and synthetic-fixture identifier cleanup only. Plugin runtime diff from d7bbb6e is empty; plugin tree hash changes because test files are included. The extension runtime ZIP is unchanged. This receipt binds observed local suites, NOT renewed cross-platform, real-Outlook, mail-attachment, security-review or release acceptance. Screenshot pairing/approval was staged on an isolated gateway with unchanged runtime code and a synthetic page; it is not a real-model chat run. Evidence: docs/readme-0.4.5-verification.md. No push.",
+      "tested": {
+        "commit": "be4c3fd770461f951aa3aa4bf0e55470a128925d",
+        "source": "Committed documentation/fixture cleanup; local suites exercised this candidate working tree before commit. Final registration changes receipt metadata only.",
+        "extensionZipSha256": "c168dfd5a4578c850e83d4e04298b4d8e1ef2ee7d0cf46c80fb6092e3dce441c",
+        "pluginTreeSha256": "e7a4dc385dcb0b234f1f4915acc4acf0f8173d1468c3d29f542c45d262d90aca",
+        "receiptSha256": "516d7bb76ff54144d59f58d4ffdec72721a17ca99a8e65d7a59db686ac73dae4"
+      }
+    }
+  ]
+}
