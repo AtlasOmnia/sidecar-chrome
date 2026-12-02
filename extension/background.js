@@ -1605,6 +1605,7 @@ function handleDownloadsCancel(parameters) {
 // Private, single-use binding: caller flags and remembered approvals cannot create it.
 const approvedDownloadOpens = new WeakMap()
 const downloadOpenIdentity = item => JSON.stringify(['id', 'filename', 'url', 'finalUrl', 'startTime', 'endTime', 'mime', 'state', 'danger', 'exists', 'fileSize', 'totalBytes'].map(key => item[key] ?? null))
+const downloadTargetChanged = () => Object.assign(new Error('The downloaded file changed or is no longer approved for this request; request fresh local approval'), { code: 'LOCAL_ACTION_TARGET_CHANGED' })
 async function handleDownloadsOpen(parameters) {
   const downloadId = Number(parameters?.id)
   if (!Number.isFinite(downloadId)) {
@@ -1612,13 +1613,13 @@ async function handleDownloadsOpen(parameters) {
   }
   const bound = approvedDownloadOpens.get(parameters)
   approvedDownloadOpens.delete(parameters) // consume before any await; never reusable
-  if (!bound || downloadId !== bound.id) throw visibilityTargetChanged()
+  if (!bound || downloadId !== bound.id) throw downloadTargetChanged()
   const current = (await searchDownloads({ id: downloadId }))[0]
   assertCommandDeadline(parameters) // includes Pause and policy/access-generation revocation
   if (bound.generation !== activeConnectionGeneration || cancelledRequestIds.has(bound.requestId)) {
     throw Object.assign(new Error('Download open was cancelled'), { code: 'LOCAL_ACTION_CANCELLED' })
   }
-  if (!current || downloadOpenIdentity(current) !== bound.identity) throw visibilityTargetChanged()
+  if (!current || downloadOpenIdentity(current) !== bound.identity) throw downloadTargetChanged()
   return new Promise((resolve, reject) => {
     assertCommandDeadline(parameters)
     chrome.downloads.open(downloadId, () => {

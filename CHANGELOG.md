@@ -13,6 +13,10 @@
 - Invalid modes/unknown tools still deny; other tool policies are unchanged.
   Regressions exercise the registered worker and panel-port decisions against an
   inert Chrome API fake, not real downloaded files or native OS handlers.
+- YOLO confirm, banner, settings and README copy now say that cross-site
+  read-to-write checks are off in YOLO and that user-tab sharing warnings still ask,
+  instead of claiming every sharing safeguard remains. Download-open refusals name
+  the download rather than a visible tab (same `LOCAL_ACTION_TARGET_CHANGED` code).
 - Local-only candidate: no version bump, installation, release or new live receipt.
 
 ## Unreleased — Hermes YAML compatibility

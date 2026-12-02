@@ -2,6 +2,7 @@
 // Copyright 2026 Atlas Omnia
 const test = require('node:test')
 const assert = require('node:assert/strict')
+const vm = require('node:vm')
 const { workerFixture, PANEL, UUID } = require('./fixtures/fake-chrome')
 const TOOL = 'chrome.downloads.open'
 const tick = () => new Promise(resolve => setImmediate(resolve))
@@ -33,6 +34,8 @@ async function card(f) {
   return f.gate.view().pending[0]
 }
 async function approve(f, c) { f.panel.send({ type: 'decision', id: c.id, decision: 'approve' }); await tick() }
+// Download refusals keep the stable code but name the download, not a visible tab.
+const downloadChanged = error => error.code === 'LOCAL_ACTION_TARGET_CHANGED' && /downloaded file changed/.test(error.message) && !/visible tab/.test(error.message)
 for (const mode of ['everything', 'risky', 'yolo']) {
   test(`download open policy and grant exclusion: ${mode}`, async () => {
     const { classifyForMode } = await import('../action-policy.mjs')
@@ -78,7 +81,7 @@ for (const change of ['filename', 'url', 'finalUrl', 'startTime', 'danger', 'sta
     if (change === 'missing') f.downloads.splice(0, 1)
     else f.downloads[0][change] = change === 'exists' ? false : 'changed'
     await approve(f, c)
-    await assert.rejects(p, { code: 'LOCAL_ACTION_TARGET_CHANGED' })
+    await assert.rejects(p, downloadChanged)
     assert.deepEqual(f.log.downloadsOpen, [])
   })
 }
@@ -144,8 +147,25 @@ test('approval for one download cannot release another pending target', async t 
 })
 test('unbound direct download handler never opens a file', async t => {
   const f = await fixture(t)
-  await assert.rejects(Promise.resolve().then(() => f.context.handleDownloadsOpen({ id: 91 })), { code: 'LOCAL_ACTION_TARGET_CHANGED' })
+  await assert.rejects(Promise.resolve().then(() => f.context.handleDownloadsOpen({ id: 91 })), downloadChanged)
   assert.deepEqual(f.log.downloadsOpen, [])
+})
+test('approved download request object is single-use: replaying it opens nothing', async t => {
+  const f = await fixture(t)
+  // Capture the exact parameters object the worker binds after approval (registered path, inert open fake).
+  vm.runInContext(`(() => { const set = approvedDownloadOpens.set.bind(approvedDownloadOpens); globalThis.__boundDownloadRequests = []
+    approvedDownloadOpens.set = (key, value) => { globalThis.__boundDownloadRequests.push(key); return set(key, value) } })()`, f.context)
+  const p = start(f), c = await card(f)
+  assert.equal(f.context.__boundDownloadRequests.length, 0, 'no binding before approval')
+  await approve(f, c)
+  assert.equal((await p).action, 'opened')
+  assert.deepEqual(f.log.downloadsOpen, [91])
+  assert.equal(f.context.__boundDownloadRequests.length, 1)
+  const [approved] = f.context.__boundDownloadRequests
+  assert.equal(vm.runInContext('approvedDownloadOpens', f.context).has(approved), false, 'binding consumed by the first open')
+  await assert.rejects(Promise.resolve().then(() => f.context.handleDownloadsOpen(approved)), downloadChanged)
+  await assert.rejects(Promise.resolve().then(() => f.context.handleCommand(TOOL, approved, 'replay')), downloadChanged)
+  assert.deepEqual(f.log.downloadsOpen, [91], 'replay opened nothing')
 })
 test('forged panel cannot approve a held download', async t => {
   const f = await fixture(t), p = start(f), c = await card(f)
