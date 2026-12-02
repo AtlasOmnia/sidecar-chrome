@@ -45,7 +45,9 @@ See [CHANGELOG.md](CHANGELOG.md) for version history and detailed operational no
 
 Requirements: **Chrome 140+**, **Hermes Agent 0.23.1+** with plugin lifecycle/command support, a configured model, and a local gateway on the same computer as Chrome. Native Windows is supported; a WSL-to-Windows or network-forwarded setup is not covered. Use `hermes -p <profile> …` consistently when installing into a named profile.
 
-**Distribution status:** published on GitHub: the extension zip and `SHA256SUMS` are on [Releases](https://github.com/AtlasOmnia/sidecar-chrome/releases). Install the plugin from the Hermes plugin catalog (`hermes plugins install atlas-sidecar-chrome`) once the listing is live, or directly from GitHub as below.
+**Distribution status:** published extension archives and their `SHA256SUMS` are on [Releases](https://github.com/AtlasOmnia/sidecar-chrome/releases). The source branch includes catalog-review fixes that are **not in the published 0.4.6.2 release**: the plugin uses Hermes's own YAML loader, and the extension requires fresh approval for every downloaded-file open, including YOLO. To use the new extension behavior, build this source revision or load its `extension/` directory; downloading the older release ZIP does not apply it. Local builds still carry the 0.4.6.2 manifest version—identify them by their source revision and checksum, not the version alone. Install the plugin from the Hermes plugin catalog (`hermes plugins install atlas-sidecar-chrome`) once the listing is live, or directly from GitHub as below.
+
+**Model-route compatibility:** the YAML correction is verified without PyYAML using Hermes's real loader at the declared 0.23.1 floor, Hermes v0.23.5, and upstream snapshot `4bb614c8a4af8cb9b08652aaf089b98efa3cbf69`. Full plugin integration tests passed against 0.23.5. At that upstream snapshot, the private provider lookup `_API_KEY_BASE_URL_RESOLVERS` used by the unchanged route resolver is absent: affected model routes remain unknown, local-model-only mail operations refuse content, and doctor route/cron diagnostics are incomplete. This is a known compatibility limitation, not a reason to disable those checks. Current-main compatibility is not claimed; supported public provider-endpoint and gateway-listener lookups are requested in [Hermes issue #163134](https://github.com/NousResearch/hermes-agent/issues/163134).
 
 ### 1. Install the Hermes plugin
 
@@ -95,7 +97,7 @@ Start `hermes gateway run`. If the intended gateway is already running, restart 
 
 ### 3. Load the extension
 
-Get `sidecar-chrome-extension-0.4.6.2.zip` and `SHA256SUMS` from [Releases](https://github.com/AtlasOmnia/sidecar-chrome/releases). Check the archive before extracting:
+**For the new always-confirm download-open behavior, build this source revision or load its `extension/` directory directly, as described below.** The published `sidecar-chrome-extension-0.4.6.2.zip` from [Releases](https://github.com/AtlasOmnia/sidecar-chrome/releases) predates this fix: in that older ZIP, YOLO opens downloaded files without a prompt. If installing that historical release, get its matching `SHA256SUMS` and check the archive before extracting:
 
 ```sh
 # macOS
@@ -127,7 +129,7 @@ One gateway broker can serve multiple Hermes profiles and paired Chrome profiles
 4. Use **Pause** to block all browser tools, including reads. **Stop** cancels the current chat; it is not Pause.
 5. Run `/sidecar-chrome doctor` in Hermes to check pairing, gateway, profile and cron configuration without changing state.
 
-<img src="docs/images/sidecar-chrome-approvals.png" width="400" alt="Sidecar approval settings showing Ask for everything, Ask for risky actions and YOLO">
+The settings labels describe the source revision you build. The earlier 0.4.5 settings screenshot is omitted here because its “YOLO — Never ask” wording predates the always-confirm download-open exception.
 
 ## Cron jobs and scripts
 

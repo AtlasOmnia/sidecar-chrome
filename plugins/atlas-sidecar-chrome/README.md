@@ -2,21 +2,17 @@
 
 by Atlas Omnia
 
-Sidecar for Chrome lets Hermes work in your own, signed-in Chrome: read pages, click, type, manage tabs, and chat with
-Hermes in Chrome's side panel. Actions you have not allowed ask for approval in the panel first, and every Hermes
-profile gets only the sites you grant it.
+Sidecar for Chrome lets Hermes work in your own signed-in Chrome: read pages, click, type, manage tabs, and chat in Chrome's side panel. Its local approval modes and Pause control browser actions. Site grants constrain unattended work; they are prompt exemptions, not an origin sandbox, for attended chat.
 
-This directory is the Hermes plugin (`atlas-sidecar-chrome`, toolset `sidecar-chrome`, 48 `chrome_*` tools,
-stdlib-only Python). It talks to a companion **Chrome extension** that you load into Chrome yourself; Hermes does not
-install it. The full documentation is the repository's [README](https://github.com/AtlasOmnia/sidecar-chrome#readme).
+This directory is the Hermes plugin (`atlas-sidecar-chrome`, toolset `sidecar-chrome`, 48 `chrome_*` tools). It uses Python's standard library plus Hermes's own `hermes_yaml.safe_load`, not a separately required PyYAML package. The companion **Chrome extension** is installed manually; Hermes does not install it. See the repository [README](../../README.md) for the full setup and limitations.
 
 Platforms: macOS and Windows. Linux and WSL forwarding are untested.
 
-## Requirements
+## Requirements and compatibility
 
 - Google Chrome 140 or later, on the same computer as Hermes.
-- Hermes Agent 0.23.1 or later, with a configured model and a running gateway (`hermes gateway run`). The plugin
-  must load in the gateway process (`plugins.isolation: in_process`); CLI-only chats do not host its broker.
+- Hermes Agent 0.23.1 or later with a configured model and running gateway (`hermes gateway run`). The plugin must load in that gateway (`plugins.isolation: in_process`); CLI-only chats do not host its broker.
+- **Known model-route limitation:** integration is tested against Hermes v0.23.5. At upstream snapshot `4bb614c8a4af8cb9b08652aaf089b98efa3cbf69`, removal of the private `_API_KEY_BASE_URL_RESOLVERS` lookup leaves affected routes unknown. Local-model-only mail content is then refused and route/cron diagnostics are incomplete. This fail-closed compatibility issue is separate from the corrected YAML loading; current-main compatibility is not claimed. Do not disable the checks to bypass it. Supported public runtime lookups are requested in [Hermes issue #163134](https://github.com/NousResearch/hermes-agent/issues/163134).
 
 ## Install
 
@@ -26,53 +22,41 @@ Platforms: macOS and Windows. Linux and WSL forwarding are untested.
 hermes plugins install atlas-sidecar-chrome --enable
 ```
 
-Or directly from GitHub:
+Or directly from GitHub (follows the default branch rather than the catalog's exact pin):
 
 ```sh
 hermes plugins install https://github.com/AtlasOmnia/sidecar-chrome#plugins/atlas-sidecar-chrome --enable
 ```
 
-Then start or restart the gateway (`hermes gateway run`).
+Start the intended gateway, or restart it separately after reviewing active work.
 
-**2. Load the extension.** Download `sidecar-chrome-extension-<version>.zip` and `SHA256SUMS` from
-[Releases](https://github.com/AtlasOmnia/sidecar-chrome/releases) and check the zip (`shasum -a 256 <zip>` on macOS,
-`Get-FileHash <zip> -Algorithm SHA256` on Windows). Releases are unsigned and have no attestations: the checksum shows
-the file is intact, not who built it. Extract it into a permanent folder, open `chrome://extensions`, turn on
-**Developer mode**, choose **Load unpacked** and select the folder that contains `manifest.json`. There is no Chrome
-Web Store install and no automatic update.
+**2. Load the companion extension from this source revision.** For the new always-confirm downloaded-file behavior, build the repository with `python3 scripts/package_extension.py` (macOS) or `py scripts\package_extension.py` (Windows), or load its `extension/` directory directly. Use the same source revision as the plugin. Local packages still have manifest version 0.4.6.2: identify them by source revision and checksum, not version alone.
 
-**3. Pair.** In a Hermes chat of the profile you want, run `/sidecar-chrome pair`, then enter the code in Sidecar's
-side panel within 10 minutes and choose **Pair**. Keep the code private. Other Hermes profiles ask with
-`/sidecar-chrome link <name>`, and you allow them in Chrome.
+The **published 0.4.6.2 ZIP predates these source fixes**. In that older ZIP, YOLO opens downloaded files without asking. Downloading it from [Releases](https://github.com/AtlasOmnia/sidecar-chrome/releases) does not apply this new approval policy. Published archives are unsigned and unattested; `SHA256SUMS` verifies byte integrity, not publisher identity.
 
-**4. Check.** `/sidecar-chrome doctor` reports pairing, gateway, profile and cron setup without changing anything.
+Keep the source or extracted extension in a permanent folder. In `chrome://extensions`, enable **Developer mode**, choose **Load unpacked**, and select the folder containing `manifest.json`. There is no Chrome Web Store installation or automatic update. Enterprise policy may block unpacked extensions.
 
-Panel chat is optional and needs Hermes's loopback API server with an `API_SERVER_KEY`; the
-[README](https://github.com/AtlasOmnia/sidecar-chrome#2-enable-panel-chat-optional) shows the steps. The key stays in
-Hermes and is never sent to Chrome.
+**3. Pair.** In a Hermes chat of the intended profile, run `/sidecar-chrome pair`, enter its code in Sidecar's panel within 10 minutes, and choose **Pair**. Keep codes private. Other profiles request `/sidecar-chrome link <name>` and require **Allow** in Chrome.
 
-## What it does
+**4. Check.** `/sidecar-chrome doctor` reports pairing, gateway, profile and cron setup without changing state; model-route output is subject to the compatibility limitation above.
 
-- **Approvals.** The default mode, **Ask for risky actions**, runs ordinary reads without prompting and asks before
-  sensitive actions. **Pause** blocks every browser tool.
-- **Site grants per profile.** Each Hermes profile works only on the sites you grant it in Sidecar's settings.
-- **Cron jobs** use their own agent window and only granted sites. They never wait for an approval; a job that would
-  need one is refused.
-- **Outlook on the web.** The `chrome_mail_*` tools read mail and write drafts on read or draft lanes; they never
-  send. Drafts can attach PDF files from folders you approved. An optional local-model-only mail policy refuses page
-  reads unless every model route of the profile goes to an endpoint you allowed.
-- No page JavaScript evaluation tool and no debugger permission. No telemetry and no self-updater.
+Panel chat is optional and needs the same gateway's loopback API server and `API_SERVER_KEY`; the [root README](../../README.md#2-enable-panel-chat-optional) gives the setup. The key stays in Hermes and is forwarded only after the plugin proves listener ownership; it is never sent to Chrome.
 
-## Safety
+## Controls and tools
 
-Read before you rely on it: [SECURITY.md](https://github.com/AtlasOmnia/sidecar-chrome/blob/main/SECURITY.md),
-[safety and limits](https://github.com/AtlasOmnia/sidecar-chrome/blob/main/docs/safety.md) and
-[privacy](https://github.com/AtlasOmnia/sidecar-chrome/blob/main/docs/privacy.md). In short: page data and chats may
-reach your configured model provider and Hermes history; field redaction is heuristic and screenshots are not
-redacted; programs running as the same OS user can read Sidecar's keys, so Sidecar is not a boundary against them.
+- **Approvals:** Ask for risky actions is the default. Ordinary reads do not usually prompt; special sharing warnings may. Pause blocks every browser tool.
+- **YOLO:** skips ordinary action and cross-site read-to-write prompts. User-tab sharing/activation warnings still ask. **Every downloaded-file open requires fresh, target-bound panel approval in every mode**, including YOLO. Site grants never authorize it; unattended callers are refused rather than opening automatically.
+- **Opening files is not sandboxed:** OS handlers may launch applications or execute code outside Chrome. The approval binds Chrome's download metadata, not a hash of the file's contents.
+- **Cron/scripts:** granted sites and owned agent tabs by default; operations needing approval return `needs_approval` rather than wait. Scripts require a separate opt-in. Grants are not a machine-wide policy.
+- **Outlook mail tools:** read and draft in designated lanes; never send. Creating compose can already create a server-side draft. Approved PDF attachments come from configured folders; uncertain uploads must not be retried automatically.
+- No arbitrary page JavaScript evaluation tool, debugger permission, telemetry or self-updater.
 
-## License
+## Verification boundaries
 
-[Apache-2.0](LICENSE). See [NOTICE](NOTICE) for third-party notices, including the MPL-2.0 Public Suffix List. Parts
-are ported from Atlas Omnia's MIT-licensed Hermes for Chrome. Not affiliated with or endorsed by Google or Nous
-Research. Google Chrome is a trademark of Google LLC.
+The catalog-review fixes have automated and independent source/fixture checks. Download-open tests use an inert Chrome API and mini-DOM panel, not native OS handlers or a live Chrome approval gesture. Earlier release/live receipts remain attached to the builds they tested; they are not new acceptance evidence for this source revision. See [Testing](../../docs/testing.md) and the [changelog](../../CHANGELOG.md).
+
+## Safety and license
+
+Read [SECURITY.md](../../SECURITY.md), [safety](../../docs/safety.md) and [privacy](../../docs/privacy.md). Page content and chats may reach Hermes history and the configured model provider. Field redaction is heuristic; screenshots are not redacted. Processes running as your OS user can read Sidecar's keys. Panel tool limiting is a Hermes hook, not OS isolation, and external-agent runtimes can operate outside it.
+
+[Apache-2.0](LICENSE). See [NOTICE](NOTICE) for third-party notices, including the MPL-2.0 Public Suffix List. Parts are ported from Atlas Omnia's MIT-licensed Hermes for Chrome. Not affiliated with Google or Nous Research. Google Chrome is a trademark of Google LLC.
