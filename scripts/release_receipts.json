@@ -727,6 +727,20 @@
         "pluginTreeSha256": "c993b743faafabe8d0f85f43f1169edab6a891a22e75e564b4583a77ec1a0e43",
         "receiptSha256": "039d2d70c5d5ab08b2fd7189824fb894573805912132145ea3417c7081123fcc"
       }
+    },
+    {
+      "id": "macos-0.4.6.2-source-candidate-ci-floor-yaml",
+      "date": "2026-12-02",
+      "platform": "macOS arm64 local Python 3.11/3.13 (pytest 9.2.0, ruamel.yaml 0.18.16, Hermes v0.23.1 hermes_yaml.py, no PyYAML) and Node 24 suites on a depth-1 clone; no Linux, Windows or hosted CI run.",
+      "result": "LOCAL SUITES PASS on an unreleased source candidate: Python 3.11 and 3.13 each 531 passed, 28 skipped (same skip set as before), 227 subtests passed; extension 1114/1114; side panel 63/63; vendor pins 3/3. The old pytest-only CI setup on 460adc4 failed with 1 failed, 14 errors (hermes_yaml not importable) on both Pythons, and the release-binding gate failed with no receipt. With PyYAML installed only for the check, test_hermes_yaml.py passed 14/14 on the candidate and failed 5 on the 0.4.6.2 plugin code. Workflow structure and the Windows script generation were checked locally; the hermes_yaml.py fetch failed on a tampered digest.",
+      "scope": "Hermes YAML loader fix and downloaded-file open approval (460adc4), plus README-only documentation and a CI unit job that tests against Hermes's real hermes_yaml.py from the v0.23.1 floor (checksum-pinned) with its locked ruamel.yaml versions and PYTHONPATH also set in the Windows standard-user script. No executable plugin or extension change after 460adc4. Prior independent reviews (YAML loader on Hermes 0.23.1/0.23.5/upstream, 22/22 each; download-open final review on an inert chrome.downloads.open fake and a minimal DOM) are cited, not repeated. NOT a release: version strings stay 0.4.6.2, but the ZIP bytes differ from the published 0.4.6.2 ZIP, which is unchanged. NOT native Chrome, real side panel, OS file-handler, Linux, Windows or hosted CI. The current-upstream provider-resolver hold is unchanged and not covered by CI. Evidence: docs/0.4.6.2-source-candidate-verification.md. No push, tag or install.",
+      "tested": {
+        "baseCommit": "460adc46d1de4576bb4923a899e8ef3c7aeda43b",
+        "source": "Depth-1 clone of 460adc4 with the README edits and the CI change committed on top; deterministic release packager. Final registration changes the verification note and receipt metadata only.",
+        "extensionZipSha256": "73fb9bd59c3b502f0bf734ed838cf8206a47c571eacfe96d11844b9287a59eb8",
+        "pluginTreeSha256": "d5ca284c3bc57acec8dea0b2c9f67060d33df43728d0a88155bbe2222d7af27a",
+        "receiptSha256": "8ee51c73d9731ace34388395ea678f766c9cc0229f047f7e9b51f0aa0fef336b"
+      }
     }
   ]
 }
