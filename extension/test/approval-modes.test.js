@@ -35,7 +35,7 @@ test('table: every canonical tool under every approval mode, unknown denied even
   assert.deepEqual(Object.keys(ACTION_POLICY).sort(), Object.values(COMMAND_IDS).filter(x => x.startsWith('chrome.')).sort())
   for (const tool of Object.keys(ACTION_POLICY)) {
     for (const mode of ['everything','risky','yolo']) {
-      const expected = mode === 'everything' ? oldAsk.has(tool) : mode === 'risky' ? fixed.has(tool) : false
+      const expected = mode === 'everything' ? oldAsk.has(tool) : mode === 'risky' ? fixed.has(tool) : tool === 'chrome.downloads.open'
       const args = ['chrome.navigate','chrome.tabs.create'].includes(tool) ? { url: 'https://buyer.example/next' } : {}
       assert.equal(classifyForMode(tool, mode, args, { ...target, contentRisk: false }), expected ? 'ALWAYS_CONFIRM' : 'LOW_RISK', `${tool} / ${mode}`)
     }

@@ -50,7 +50,7 @@ for processes running as the same OS user.
 | tabGroups | The agent workspace's tab group (`Sidecar · <profile>`) |
 | storage | Pairing key K, pairing id, label, port; local safety state and log; links and grants; per-browser-session workspace marker |
 | sidePanel | Pairing, chat, settings and local approval UI |
-| downloads, downloads.open | Download metadata (file base name only, round 2), cancellation and opening downloads (opening always asks) |
+| downloads, downloads.open | Download metadata (file base name only, round 2), cancellation and opening downloads (opening always asks for each file, even in YOLO; OS handlers may run code outside the browser) |
 | clipboardRead, clipboardWrite | Clipboard operations under policy; reads (including paste without explicit text) and writes always ask and are never covered by a site grant |
 | notifications | Link requests and cron `needs_approval` notices (profile, action, punycode origin; no page content) |
 | alarms | Reconnect after worker suspension |

@@ -239,7 +239,7 @@ test('E2 cron: activating a granted agent tab that hides an ungranted one, after
 })
 
 // ---------- E1/E2 contract: each tool's default arguments against its class (worker side) ----------
-// Run every non-content tool with the arguments a caller would naturally send (YOLO, so nothing asks), and
+// Run every non-content tool with the arguments a caller would naturally send (YOLO; explicitly approve the download-open exception), and
 // compare what Chrome did with the class: any change of the visible tab or the focused window must be a
 // `visibility` write; a tool whose class has no visibility write must change neither.
 test('E1/E2 contract: default arguments of every tab/window/download tool match its visibility class', async () => {
@@ -274,7 +274,15 @@ test('E1/E2 contract: default arguments of every tab/window/download tool match 
     const view = () => JSON.stringify({ visible: [...f.windows.keys()].sort().map(w => [w, [...f.tabs.values()].find(t => t.windowId === w && t.active)?.id ?? null]),
       focused: [...f.windows.values()].filter(w => w.focused).map(w => w.id) })
     const args = argsFor(f), before = view()
-    await f.run(tool, args, chat).catch(() => {})
+    const run = f.run(tool, args, chat); run.catch(() => {})
+    if (tool === 'chrome.downloads.open') {
+      for (let n = 0; n < 100 && !f.gate.view().pending.length; n++) await new Promise(resolve => setImmediate(resolve))
+      assert.equal(f.log.downloadsOpen.length, 0)
+      assert.equal(f.gate.view().pending.length, 1)
+      await f.gate.decide(f.gate.view().pending[0].id, 'approve', PANEL)
+      assert.equal((await run).action, 'opened')
+      assert.deepEqual(f.log.downloadsOpen, [1])
+    } else await run.catch(() => {})
     // A tab the call itself created (the destination of tabs.create) does not count as an existing tab changing visibility.
     const created = new Set(f.log.tabsCreate.length ? [...f.tabs.values()].filter(t => !['https://mail.example/inbox', `${EVIL}/post`, `${EVIL}/w2`].includes(t.url)).map(t => t.id) : [])
     const after = JSON.parse(view()); after.visible = after.visible.map(([w, id]) => [w, created.has(id) ? 'new' : id])

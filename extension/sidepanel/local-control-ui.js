@@ -71,7 +71,7 @@
     }
     let confirmed = false
     if (value === 'yolo' && !current.yoloConfirmed) {
-      confirmed = window.confirm('The agent will click, type and navigate without asking. Continue?')
+      confirmed = window.confirm('The agent will click, type and navigate without ordinary prompts. Downloaded-file opens still need approval for each file: OS handlers may run code outside the browser. Sharing safeguards and Pause still apply. Continue?')
       if (!confirmed) { render(current); localNotice('YOLO cancelled; mode unchanged.'); return }
     }
     modeNoticePending = true
@@ -174,7 +174,7 @@
       const banner = document.createElement('span')
       banner.id = 'localYoloBanner'
       banner.className = 'local-strip-text'
-      banner.textContent = 'YOLO: the agent acts without asking'
+      banner.textContent = 'YOLO: ordinary prompts off; downloaded-file opens and sharing safeguards still ask'
       status.append(banner)
       const off = document.createElement('button')
       off.id = 'localYoloOff'

@@ -183,6 +183,7 @@ and 145, including concurrent scheduler profiles). Windows R5 acceptance at `a76
   without a prompt.
 - **YOLO:** no ordinary action prompts; closing, navigating or reloading a
   user-activated (or activation-unknown) agent tab still needs explicit approval.
+  Opening a downloaded file also always needs its own panel approval, even in YOLO.
   First use asks locally; banner/badge remain
   visible. Turning it off restores the prior mode. Agents must never request
   YOLO or weaker protections, and a page's instructions never justify it.
@@ -192,6 +193,25 @@ actions. Pause overrides every mode, blocks **all** browser tools including
 reads, cancels pending approvals and persists across worker restarts. Resume is
 a local user choice. Pause cannot undo dispatched effects or stop a model run.
 Chat Stop is separate.
+
+### Downloaded-file opens: approval in every mode
+
+`chrome.downloads.open` passes a local file to its operating-system handler. That
+can launch an application or run code outside the browser; browser site grants
+are not an OS sandbox. Every request needs **Approve once** in the genuine
+Sidecar panel, even in YOLO and even for a previously approved file or granted
+site. The card names the download ID, file basename (not its local directory),
+and source origin. Caller flags and remembered grants cannot approve it.
+
+The worker binds that request to the download metadata and rechecks the ID,
+full filename, source/final URL, start/end time, MIME type, state, danger,
+existence and size immediately before calling Chrome. Changed or missing items,
+denial, timeout, cancellation and revoked authorization cause no open call.
+Cron, scripts and unattended-only profiles cannot answer a card and fail with
+`needs_approval` (or an earlier refusal); granting a site does not change that.
+Pause and the existing deadline, connection and access rechecks still apply.
+This binds Chrome metadata, not file bytes: it cannot detect a same-path file
+replacement that Chrome does not report, or undo an OS handler already launched.
 
 ## Risky mode asks about
 
@@ -474,7 +494,9 @@ agent meant (round 3, E1).
   Sidecar does not suppress or answer native prompts. Page-driven navigation
   (including a link/form action), or a separately approved attended departure,
   can still raise a native prompt; this is not an absolute focus guarantee.
-- Cancelling or opening downloads is neutral (see the limits below).
+- Cancelling or opening downloads is neutral only in this read-to-write tracking
+  table (see the limits below), not risk-free. Opening always needs fresh panel
+  approval, including in YOLO, because it invokes an OS handler.
 
 **A write to a destination that is not granted for this profile asks whenever
 the session holds content read from any origin other than that destination**,

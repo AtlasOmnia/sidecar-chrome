@@ -414,13 +414,15 @@ export function createLocalActionGate(chrome, { timeoutMs = 60000, access = crea
       assertAuthorization(epoch)
       return { autoPolicy: false, unattendedUpload: true, epoch }
     }
-    // Per-profile site grants (set only in the trusted panel). Pause was checked above; YOLO never reaches here.
+    // Per-profile site grants (set only in the trusted panel). Pause was checked above.
+    // Download opens reach here even in YOLO; grantCovers always excludes them.
     if (profile && !dataFlow && !target.unknownReveal && !target.closesUserWindow && !target.userActivationRisk && !target.userReadRisk && grantCovers(tool, parameters, target, grants)) {
       await record(tool, logTarget(tool, parameters, target), `auto-approved (site grant: ${profile})`, who)
       assertAuthorization(epoch)
       return { autoPolicy: false, siteGrant: true, epoch }
     }
     if (caller === 'cron') {
+      if (tool === 'chrome.downloads.open') return needsApproval(tool, parameters, target, who, { fixId: 'run_attended', hint: 'Opening a downloaded file needs approval for this file in the Sidecar panel, even in YOLO. Run this from an attended chat; site grants cannot approve OS handlers.' })
       // Navigation is named by its destination origin; everything else by the target page origin.
       const where = dataFlow ? flowSite(dataFlow.items[0].destination) : undefined
       // 0.4.6: an unattended upload that only the person's "Allow unattended uploads" switch would have let through

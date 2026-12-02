@@ -258,7 +258,7 @@ test('approved content command is delivered only to its pinned document; frame r
   assert.equal(f.wire.at(-1).payload.code, 'LOCAL_ACTION_TARGET_CHANGED')
 })
 
-test('download confirmation shows canonical numeric ID and actual source site, never local filename', async () => {
+test('download confirmation shows canonical numeric ID and source site, never local directory', async () => {
   const f = await backgroundFixture()
   f.chrome.downloads = { search: (query, cb) => cb([{ id: query.id, url: 'https://downloads.example/SECRET', filename: 'C:/SECRET/private.doc' }]) }
   const run = f.context.processCommandMessage({ payload: { commandId: 'chrome.downloads.open', requestId: 'download', parameters: { id: 42 } } })
@@ -368,7 +368,7 @@ test('real worker: risky auto decisions use local preflight, strip remote flags,
   assert.equal(f.wire.at(-1).payload.code, 'LOCAL_ACTION_UNCLASSIFIED')
 })
 
-test('real worker: YOLO never asks but evaluate and debugger have no handler (not offered in v1); pause still wins', async () => {
+test('real worker: YOLO skips ordinary navigation prompts but evaluate and debugger have no handler (not offered in v1); pause still wins', async () => {
   const f = await backgroundFixture()
   await f.gate.setMode('yolo', sender, true)
   for (const tool of ['chrome.evaluate', 'chrome.debugger.command']) {

@@ -41,7 +41,7 @@ export const ACTION_POLICY = Object.freeze({
   'chrome.downloads.list': low('Inspect download metadata'),
   'chrome.downloads.wait': low('Wait for a download'),
   'chrome.downloads.cancel': ask('Cancel a browser download', 'download'),
-  'chrome.downloads.open': ask('Open a downloaded file in a local application', 'download'),
+  'chrome.downloads.open': ask('Open a downloaded file through its operating-system handler; this may run code outside the browser', 'download'),
   'chrome.frames.list': low('Inspect page frames'),
   // 0.4.0 Mail Lane: adapter tools. Reading and navigating mail is like reading the page; drafts write the compose form
   // and never send (the adapter has no send step).
@@ -108,6 +108,9 @@ const riskyAlways = new Set(['chrome.tabs.close', 'chrome.clipboard.readText', '
 export function classifyForMode(tool, mode, parameters = {}, target = {}) {
   const legacy = classifyAction(tool)
   if (legacy === 'DENY' || !APPROVAL_MODES.includes(mode)) return 'DENY'
+  // Opening a local file crosses into OS handlers, outside browser/site-grant boundaries.
+  // Every request needs its own panel approval, including YOLO. Invalid modes still deny above.
+  if (tool === 'chrome.downloads.open') return 'ALWAYS_CONFIRM'
   if (mode === 'everything') return legacy
   if (mode === 'yolo') return 'LOW_RISK'
   if (riskyAlways.has(tool) || readsClipboard(tool, parameters)) return 'ALWAYS_CONFIRM'

@@ -91,7 +91,12 @@ its receipt and what it covered: [docs/testing.md](docs/testing.md#live-acceptan
   profile's key and `pairing.json`.
 - Cron download reads return only per-profile Sidecar-started IDs with session
   provenance; other items are omitted even with my-tabs. Attended sharing of
-  unattributed download metadata asks. Cancel/open retain separate policy.
+  unattributed download metadata asks. Opening a download always requires fresh,
+  request-bound panel approval, including in YOLO; site grants never cover it.
+  OS handlers may launch applications or run code outside the browser. The
+  download metadata is rechecked before dispatch; this is not a file-content
+  sandbox or a guarantee against same-path file replacement outside Chrome.
+  Unattended opens fail without opening anything. Cancellation retains its policy.
 - Field redaction is heuristic; screenshot pixels are not redacted.
 - `caller` (chat/panel/cli/cron) is self-asserted within a profile: a process
   holding a profile's command key can claim `chat`. Only that direction is

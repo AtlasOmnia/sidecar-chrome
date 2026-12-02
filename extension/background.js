@@ -1602,11 +1602,23 @@ function handleDownloadsCancel(parameters) {
   })
 }
 
-function handleDownloadsOpen(parameters) {
+// Private, single-use binding: caller flags and remembered approvals cannot create it.
+const approvedDownloadOpens = new WeakMap()
+const downloadOpenIdentity = item => JSON.stringify(['id', 'filename', 'url', 'finalUrl', 'startTime', 'endTime', 'mime', 'state', 'danger', 'exists', 'fileSize', 'totalBytes'].map(key => item[key] ?? null))
+async function handleDownloadsOpen(parameters) {
   const downloadId = Number(parameters?.id)
   if (!Number.isFinite(downloadId)) {
     throw new Error('downloads.open requires id')
   }
+  const bound = approvedDownloadOpens.get(parameters)
+  approvedDownloadOpens.delete(parameters) // consume before any await; never reusable
+  if (!bound || downloadId !== bound.id) throw visibilityTargetChanged()
+  const current = (await searchDownloads({ id: downloadId }))[0]
+  assertCommandDeadline(parameters) // includes Pause and policy/access-generation revocation
+  if (bound.generation !== activeConnectionGeneration || cancelledRequestIds.has(bound.requestId)) {
+    throw Object.assign(new Error('Download open was cancelled'), { code: 'LOCAL_ACTION_CANCELLED' })
+  }
+  if (!current || downloadOpenIdentity(current) !== bound.identity) throw visibilityTargetChanged()
   return new Promise((resolve, reject) => {
     assertCommandDeadline(parameters)
     chrome.downloads.open(downloadId, () => {
@@ -2088,7 +2100,7 @@ async function authorizeLocalCommand(commandId, parameters, requestId) {
   const ownMailWindows = new Set()
   for (const item of tabs) if (scope && await getAgentWorkspace().isMailTab(item, scope.profile)) ownMailWindows.add(item.windowId)
   const closesUserWindow = visibility.successors?.some(item => item.closesWindow && ((item.windowId !== ownWindowId && !ownMailWindows.has(item.windowId)) || (closingFocus?.id === item.windowId && closingFocus.focused)))
-  const authorization = await gate.authorize(commandId, parameters, { userReadRisk, unverifiable, userActivationRisk, closesUserWindow, tabId: tab?.id, url: document?.url || download?.finalUrl || download?.url || tab?.url, tabs: detailedList ? readTabs : tabs, evictions, reveals: visibility.successors, unknownReveal: visibility.successors?.some(item => !item.closesWindow && !isWebUrl(item.url)), contentRisk, contentDetail, workspaceOwned, uploadWorkspaceTab, flowDestinations: [...new Set(flowDestinations.map(value => value ?? FLOW_UNKNOWN))] }, requestId, who)
+  const authorization = await gate.authorize(commandId, parameters, { userReadRisk, unverifiable, userActivationRisk, closesUserWindow, ...(commandId === 'chrome.downloads.open' && download ? { downloads: [normalizeDownloadItem(download)] } : {}), tabId: tab?.id, url: document?.url || download?.finalUrl || download?.url || tab?.url, tabs: detailedList ? readTabs : tabs, evictions, reveals: visibility.successors, unknownReveal: visibility.successors?.some(item => !item.closesWindow && !isWebUrl(item.url)), contentRisk, contentDetail, workspaceOwned, uploadWorkspaceTab, flowDestinations: [...new Set(flowDestinations.map(value => value ?? FLOW_UNKNOWN))] }, requestId, who)
   if (userActivationRisk) approvedActivationTargets.set(parameters, new Set(unsafeTabs))
   if (userReadRisk) approvedReadTargets.set(parameters, new Set(detailedList ? readTabs.map(item => item.id) : unsafeReads))
   localAuthorizationEpochs.set(parameters, authorization.epoch)
@@ -2109,6 +2121,9 @@ async function authorizeLocalCommand(commandId, parameters, requestId) {
     const current = await readApprovalDocument(tab.id, parameters.frameId, parameters)
     if (current.documentId !== document.documentId || current.url !== document.url) throw Object.assign(new Error('Approved document changed'), { code: 'LOCAL_ACTION_TARGET_CHANGED' })
     localApprovedDocuments.set(parameters, { ...document, autoPolicy: authorization?.autoPolicy === true && CONTENT_RISK_TOOLS.includes(commandId), siteGrant: authorization?.siteGrant === true, grantDestination: contentDetail?.destination ?? null })
+  }
+  if (commandId === 'chrome.downloads.open' && download) {
+    approvedDownloadOpens.set(parameters, { id: download.id, identity: downloadOpenIdentity(download), generation, requestId })
   }
   if (commandId === 'chrome.screenshot' && tab) authorizedScreenshotUrls.set(parameters, tab.url)
   gate.assertAuthorization(authorization.epoch)

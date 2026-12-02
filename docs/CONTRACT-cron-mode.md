@@ -262,7 +262,9 @@ cron job.
   unattended uploads").
 - Cross-origin navigation is granted only when the destination origin is also in the grant list.
 - Decision log entries: `auto-approved (site grant: <profile>)`. Pause still blocks everything.
-  YOLO is unchanged and separate.
+  YOLO remains separate, but downloaded-file opens always require per-request
+  panel approval even in YOLO: OS handlers can execute code outside the browser,
+  so unattended opens fail rather than using a site grant.
 - When a cron command needs approval it cannot get, it fails fast (no 60 s wait) with error code
   `needs_approval` and a message naming the site and action, and a Chrome notification
   "moderation's cron needed approval for <action> on <origin>" (no page content).

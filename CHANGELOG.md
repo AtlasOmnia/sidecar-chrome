@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased — downloaded-file approval in YOLO
+
+- `chrome.downloads.open` now always requires a fresh **Approve once** in the
+  genuine panel, including YOLO. Previously YOLO downgraded the always-confirm
+  classification and could open a file without asking. OS handlers may launch
+  applications or execute code outside the browser. Site grants never cover it.
+- The card names the download ID, basename and source origin. A private single-use
+  binding rechecks the exact download metadata and current authority before Chrome
+  is called. Denial, timeout, cancellation, revocation and changed targets do not
+  open files; unattended callers fail instead of waiting for a card.
+- Invalid modes/unknown tools still deny; other tool policies are unchanged.
+  Regressions exercise the registered worker and panel-port decisions against an
+  inert Chrome API fake, not real downloaded files or native OS handlers.
+- Local-only candidate: no version bump, installation, release or new live receipt.
+
 ## Unreleased — Hermes YAML compatibility
 
 - Read profile routes, plugin manifests and cron doctor configuration with Hermes's

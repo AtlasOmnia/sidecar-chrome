@@ -36,7 +36,7 @@
           <fieldset class="local-approvals"><legend>Agent approvals</legend>
             <label><input type="radio" name="localAgentApprovals" value="everything" disabled><span>Ask all<small>Ask before every action that required approval.</small></span></label>
             <label><input type="radio" name="localAgentApprovals" value="risky" checked disabled><span>Risky<small>Routine actions run; sensitive actions ask.</small></span></label>
-            <label><input type="radio" name="localAgentApprovals" value="yolo" disabled><span>YOLO<small>Never ask for approval. Pause still blocks tools.</small></span></label>
+            <label><input type="radio" name="localAgentApprovals" value="yolo" disabled><span>YOLO<small>Skip ordinary prompts. Downloaded-file opens still ask; sharing safeguards and Pause apply.</small></span></label>
           </fieldset>
           <button id="localControlPause" class="local-pause" type="button" disabled>Pause agent control</button>
           <details id="localDecisionDetails" class="local-decision-details"><summary>Decision log <span>(last 200)</span></summary><pre id="localControlLog" tabindex="0" aria-label="Local decision log">Loading…</pre></details>
@@ -91,7 +91,7 @@
       <fieldset id="agentApprovals"><legend>Agent approvals</legend>
         <label><input type="radio" name="agentApprovals" value="everything" disabled><span>Ask for everything<small>Ask before every action that required approval.</small></span></label>
         <label><input type="radio" name="agentApprovals" value="risky" checked disabled><span>Ask for risky actions (default)<small>Routine actions run; sensitive, file, clipboard and cross-site actions ask.</small></span></label>
-        <label><input type="radio" name="agentApprovals" value="yolo" disabled><span>YOLO<small>Never ask for approval. Pause still blocks every agent tool.</small></span></label>
+        <label><input type="radio" name="agentApprovals" value="yolo" disabled><span>YOLO<small>Skip ordinary prompts. Downloaded-file opens still ask; sharing safeguards and Pause apply.</small></span></label>
       </fieldset>
       <section id="agentAccess" class="settings-section" aria-labelledby="agentAccessTitle">
         <h3 id="agentAccessTitle">Hermes profiles and cron jobs</h3>
