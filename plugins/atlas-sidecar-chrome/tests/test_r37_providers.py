@@ -128,10 +128,7 @@ class NamedProviders(unittest.TestCase):
             self.assertEqual(by_key(config, home=home)[1]['model'], (CODEX, None))
             (Path(home) / 'plugins' / 'sidecar').mkdir(parents=True)
             (Path(home) / 'plugins' / 'sidecar' / 'plugin.yaml').write_text('name: sidecar\nkind: standalone\n')
-            if importlib.util.find_spec('yaml') is None:
-                # Without PyYAML (Hermes ships it) no manifest can be parsed: every one counts as a provider plugin.
-                self.assertEqual(by_key(config, home=home)[1]['model'], (None, 'unknown_provider'))
-                return
+            # Hermes's own YAML reader parses standalone manifests without PyYAML.
             self.assertEqual(by_key(config, home=home)[1]['model'], (CODEX, None))
             (Path(home) / 'plugins' / 'acme').mkdir()
             (Path(home) / 'plugins' / 'acme' / 'plugin.yaml').write_text('name: acme\nkind: model-provider\n')
