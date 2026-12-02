@@ -352,9 +352,9 @@ def _declares_model_provider(manifest):
     """``kind: model-provider`` in a plugin manifest, parsed as YAML (providers/__init__.py _manifest_field). A manifest
     that cannot be read or parsed as a mapping counts as a provider plugin (re-review N6)."""
     try:
-        import yaml
-        data = yaml.safe_load(manifest.read_bytes().decode('utf-8-sig'))
-    except Exception:   # noqa: BLE001 - unreadable, not UTF-8, not YAML, or no PyYAML: assume the worst
+        from hermes_yaml import safe_load
+        data = safe_load(manifest.read_bytes().decode('utf-8-sig'))
+    except Exception:   # noqa: BLE001 - unreadable or unparseable: assume the worst
         return True
     if not isinstance(data, dict):
         return True
@@ -860,11 +860,11 @@ def resolve_routes(config, default_aux=None, providers=_FROM_HERMES, home=None):
 
 def _load_yaml(raw):
     try:
-        import yaml
-    except ImportError:   # Hermes always ships PyYAML; without it nothing can be proven
+        from hermes_yaml import safe_load
+    except ImportError:
         return None
     try:
-        return yaml.safe_load(raw.decode('utf-8'))
+        return safe_load(raw.decode('utf-8'))
     except Exception:   # noqa: BLE001 - unreadable config: unknown
         return None
 

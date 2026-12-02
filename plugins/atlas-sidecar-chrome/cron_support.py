@@ -341,12 +341,12 @@ _MENTIONS = re.compile(r'\b(?:chrome_[a-z_]+|sidecar[- ]?chrome|sidecar for chro
 
 def _load_yaml(path):
     try:
-        import yaml  # Hermes ships PyYAML
+        from hermes_yaml import safe_load
     except ImportError:
         return None
     try:
         with open(path, encoding='utf-8') as handle:
-            value = yaml.safe_load(handle)
+            value = safe_load(handle)
     except (OSError, ValueError):
         return None
     except Exception:   # noqa: BLE001 - any YAML error: unreadable, reported as such

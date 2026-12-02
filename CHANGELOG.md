@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased — Hermes YAML compatibility
+
+- Read profile routes, plugin manifests and cron doctor configuration with Hermes's
+  `hermes_yaml.safe_load`, not the optional PyYAML package. Without PyYAML, valid
+  configurations were reported unreadable and ordinary plugins counted as model providers.
+- Malformed, non-mapping and unreadable configuration still fails closed; unreadable
+  manifests still count as possible model providers. No browser policy changes.
+- Regressions use the real core parser with `yaml` imports blocked, including a separate
+  test environment without PyYAML. Five regression cases fail on the reviewed baseline.
+
 ## Extension 0.4.6.2, plugin 0.4.6.2 — catalog submission
 
 0.4.6.2: docs and metadata only; no behavior change.
